@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>Mellow Pets</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=gaze"></head>
+<body>
+<canvas id="game" aria-label="在宠物身上使用工具，拖动空白处旋转或俯看"></canvas>
+<header><aside id="pets" aria-label="选择宠物"></aside>
+<div class="right">
+<button id="judge" aria-label="造型评分" disabled><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ed8853" d="M8 17 4 31l6-2 4 3 3-14m7-1 4 14-6-2-4 3-3-14"/><path fill="#ffcc60" stroke="#d68328" stroke-width="1.5" d="M16 1Q19 1 21 3Q26 3 26 8Q31 12 27 16Q28 21 22 22Q20 27 16 24Q12 27 10 22Q4 21 5 16Q1 12 6 8Q6 3 11 3Q13 1 16 1Z"/><path fill="#fffcef" d="m16 5 2.6 5.3 5.8.8-4.2 4 1 5.7-5.2-2.7-5.2 2.7 1-5.7-4.2-4 5.8-.8Z"/></svg>造型评分</button>
+<button id="detail" title="放大局部" aria-label="放大局部" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.7"/><path d="m16 16 5 5M7.5 10.5h6"/><path class="plus" d="M10.5 7.5v6"/></svg></button><button id="sound" aria-label="切换声音" title="切换声音"></button><button id="restart" aria-label="重新开始" title="重新开始"></button></div></header>
+<div id="task" role="status">正在准备洗护台…</div>
+<div id="reaction" role="status" aria-live="polite" hidden><strong id="points"></strong><div><b id="exclaim"></b><span id="comment"></span></div></div>
+<aside id="blade" aria-label="修剪角度" hidden>
+  <div class="profile" aria-hidden="true"><svg viewBox="0 0 144 72">
+    <g id="section"><path id="strands" d=""/><path id="edge" d=""/><circle id="toe" r="3.5"/>
+      <path d="M10 65 Q72 62 134 65" fill="none" stroke="#bd9675" stroke-width="4"/></g>
+    <g id="shear-section"><circle cx="72" cy="36" r="30" stroke-dasharray="2 5" stroke="#bea487"/><path d="M18 36H126" stroke="#ab926e" stroke-dasharray="4 5"/>
+      <g id="axis-line"><path d="M39 36H105" stroke="#287e6b" stroke-width="4"/><circle cx="102" cy="36" r="4" fill="#fff" stroke="#287e6b"/></g>
+    </g>
+  </svg></div>
+  <label class="range" id="tilt"><span>倾角</span><output>0°</output><input type="range" min="-50" max="50" step="5" value="0" aria-label="推子倾角"></label>
+  <label class="range" id="length"><span>留长</span><output>短绒</output><input type="range" min="0" max="100" step="5" value="0" aria-label="留长"></label>
+  <label class="range" id="direction" hidden><span>剪刀角度</span><output>0°</output><input type="range" min="-180" max="180" step="5" value="0" aria-label="剪刀角度"></label>
+  <label class="range" id="guard"><span>刀宽</span><output>1×</output><input type="range" min="35" max="160" step="5" value="100" aria-label="刀头宽度"></label>
+  <button id="neutral" aria-label="恢复刀具默认设置" title="恢复刀具默认设置"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/></svg></button>
+</aside>
+<footer>
+<div id="clip-options" hidden>
+  <div id="cutters" role="group" aria-label="刀具">
+    <button aria-pressed="true">推子</button>
+    <button aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><path d="M7 7 21 20M7 17 21 4"/></svg>直剪</button>
+  </div>
+  <div id="powers" role="group" aria-label="推子力度"><span>力度</span><button aria-pressed="true">低</button><button aria-pressed="false">中</button><button aria-pressed="false">高</button></div>
+  <button id="flip" title="调转手柄方向" hidden>翻转</button>
+  <button id="undo" title="撤销上一笔" aria-label="撤销上一笔" disabled></button>
+</div>
+<div id="hint"></div><nav id="tools" aria-label="洗护工具"></nav></footer>
+<div id="cursor" hidden></div>
+<dialog id="confirm"><h2 id="question"></h2><p id="explain"></p><form method="dialog"><button value="no">取消</button><button id="yes" value="yes">确定</button></form></dialog>
+<script id="game-entry">
+if (location.protocol === 'file:') {
+  location.replace('./双击游玩.html');
+} else {
+  import('./game.js?v=blend');
+}
+</script></body></html>

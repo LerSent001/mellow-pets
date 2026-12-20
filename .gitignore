@@ -1,0 +1,15 @@
+.DS_Store
+__pycache__/
+node_modules/
+.env*
+/实机预览/
+/*.jpg
+/*.mp4
+/双击游玩.html
+/*.command
+/art/studio-prompt.txt
+/models/*.glb
+!/models/bath.glb
+/models/rigged/*.md
+/bind-pets.py
+/mesh-2-hair/*.mjs
