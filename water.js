@@ -1,4 +1,4 @@
-import {basin} from './basin.js?v=ripple';
+import {basin} from './basin.js?v=salon6';
 import * as T from './vendor/three.module.min.js';
 
 // All strips are static. Their local x is the side, y the travel time, z the nozzle

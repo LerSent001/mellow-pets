@@ -1,5 +1,5 @@
+import {dyeStride} from './dye.js?v=salon6';
 import * as T from './vendor/three.module.min.js';
-import {stub} from './guides.js?v=blend';
 
 // A small lock of fur, built out of curved ribbons sharing a bend at the root.
 // The wisps at the edge are longer and finer than the dense undercoat.
@@ -103,8 +103,8 @@ function collisionSamples(points){
 const cols=94,rows=94,density=35;
 function profile(mesh,curves,samples){
   const grid=new Float32Array(cols*rows).fill(-2);
-  const {position,care}=mesh.geometry.attributes;
-  const points=position.array,values=care.array,m=mesh.matrixWorld.elements;
+  const {position}=mesh.geometry.attributes;
+  const points=position.array,m=mesh.matrixWorld.elements;
   function mark(x,y,z){
     const col=Math.round((m[0]*x+m[4]*y+m[8]*z+m[12])*density)+cols/2;
     const row=Math.round((m[1]*x+m[5]*y+m[9]*z+m[13])*density)+3;
@@ -115,10 +115,12 @@ function profile(mesh,curves,samples){
   for(let s=0;s<samples.length;s++){
     const i=samples[s],j=i*3,x=points[j],y=points[j+1],z=points[j+2];
     mark(x,y,z);
-    const u=.48*(1-values[i*4+2])*(1-values[i*4]);
-    if(!curves||u<.03)continue;
-    const {lead,bend}=curves,t=stub+(1-stub)*u;
-    mark(x+t*(lead[j]+t*bend[j]),y+t*(lead[j+1]+t*bend[j+1]),z+t*(lead[j+2]+t*bend[j+2]));
+    if(!curves)continue;
+    // Sample the actual grown and combed lock between its inner knots.
+    const {draw}=curves,k=i*16+4;
+    mark(.56*draw[k]+.44*draw[k+4],
+         .56*draw[k+1]+.44*draw[k+5],
+         .56*draw[k+2]+.44*draw[k+6]);
   }
   return grid;
 }
@@ -157,7 +159,7 @@ export function createClippings(mesh,kind){
   const context=preview.getContext('2d');
   context.drawImage(mesh.material.map.image,0,0,res,res);
   const rgb=context.getImageData(0,0,res,res).data;
-  const baseTint=new T.Color({apricot:0xe4a875,snow:0xfff6e7,cat:0xe0d6d0}[kind]);
+  const baseTint=new T.Color({apricot:0xe4a875,snow:0xfff6e7,cat:0xe0d6d0,shiba:0xe7a565,shaded:0xf6c589,lop:0xf7ebe1}[kind]);
   const uv=mesh.geometry.attributes.uv.array;
   const pieces=[],pose=new T.Matrix4();
   const samples=collisionSamples(mesh.geometry.attributes.position.array);
@@ -187,6 +189,20 @@ export function createClippings(mesh,kind){
     if(!front||!pose.equals(mesh.matrixWorld)||removed>.025)refreshProfile();
     const scale=curves?.face?1-.38*curves.face[index]:1;
     const depth=mesh.geometry.attributes.care.array[index*4+2];
+    const ink=curves?.ink,k=index*dyeStride;
+    if(ink){
+      // Depth still describes the pre-cut lock during release.
+      const at=(1-depth-.32*length)*255/Math.max(1,ink[k+8]);
+      const mask=ink[k+9]||ink[k+10]||ink[k+11]||ink[k+12];
+      const tip=(mask?ink[k+9+clamp(Math.round(at*3),0,3)]/63:T.MathUtils.smoothstep(at,.32,.8))*ink[k+7]/255;
+      for(const offset of [0,4]){
+        const strength=offset?tip:ink[k+3]/255;
+        if(!strength)continue;
+        const j=k+offset;
+        sample.setRGB(ink[j]**2,ink[j+1]**2,ink[j+2]**2).multiplyScalar(.74/65025);
+        tint.lerp(sample,strength);
+      }
+    }
     const size=(.79+.32*random())*(.53+.49*Math.sqrt(length))*(1-.31*depth)*scale;
     const span=clamp(.68+root.distanceTo(tip)*1.65,.68,1.18);
     const phase=random()*6.28;
@@ -388,10 +404,23 @@ export function createClippings(mesh,kind){
     for(const near of bins)near.length=0;
     credit=.94;removed=mass=burst=cutGap=0;moving=settle=false;front=null;
   }
-  function bindGuides(lead,bend,face){
-    curves={lead,bend,face};
+  function bindGuides(draw,face,ink){
+    curves={draw,face,ink};
     refreshProfile();
   }
-  return {group,cut,undo,spray,animate,reset,bindGuides,get moving(){return moving},
+  function save(){
+    // The contact plane and shader materials are shared by every pet.
+    fur.dispose();contacts.dispose();lock.dispose();
+    return {pieces,issued};
+  }
+  function restore(state){
+    issued=state.issued;
+    for(const b of state.pieces){
+      pieces.push(b);b.slot=-1;
+      if(b.rest&&!b.wash)bins[bin(b.p.x,b.p.z)].push(b);
+    }
+    moving=pieces.length>0;
+  }
+  return {save,restore,group,cut,undo,spray,animate,reset,bindGuides,get moving(){return moving},
     get remaining(){return pieces.length},get total(){return issued}};
 }

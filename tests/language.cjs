@@ -1,0 +1,62 @@
+const {chromium}=require('playwright');
+const test=require('node:test');
+const assert=require('node:assert/strict');
+
+test('language changes keep the live haircut, slider and tool, then persist on reload',async()=>{
+  const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']});
+  try{
+    const page=await browser.newPage({viewport:{width:1280,height:860},hasTouch:true});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(15000);
+    const toggle=page.locator('#language-toggle');
+    const change=async lang=>{
+      await toggle.tap();
+      await page.locator('#language-list [lang="'+lang+'"]').tap();
+      assert.equal(await page.getAttribute('html','lang'),lang);
+      assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    };
+    await page.goto('http://127.0.0.1:8769/?pet=shiba');
+    await page.waitForSelector('#photo:enabled');
+    assert.equal(await page.getAttribute('html','lang'),'zh-CN');
+    await page.click('#cutters button:last-child');
+    await page.keyboard.press('e');
+    await toggle.tap();
+    await page.touchscreen.tap(645,406);
+    assert.ok(await page.isHidden('#language-list'));
+    assert.ok(await page.isDisabled('#undo'));
+    await page.mouse.click(645,406);
+    await page.waitForSelector('#undo:enabled');
+    await change('en');
+    assert.equal(await page.locator('#tools button[aria-pressed=true]').innerText(),'Trim');
+    assert.equal(await page.getAttribute('#pets [aria-pressed=true]','aria-label'),'Chestnut · Shiba Inu');
+    assert.equal(await page.locator('#cutters [aria-pressed=true]').innerText(),'Shears');
+    assert.equal(await page.locator('#direction input').inputValue(),'5');
+    assert.ok(await page.isEnabled('#undo'));
+    await page.click('#restart');
+    assert.equal(await page.locator('#question').innerText(),'Reset Chestnut’s style?');
+    await page.click('button[value=no]');
+    await page.setViewportSize({width:390,height:844});
+    await page.click('#tools button:nth-child(5)');
+    await page.click('[data-mode=tips]');
+    await change('ja');
+    assert.equal(await page.locator('#palette [data-mode][aria-pressed=true]').innerText(),'毛先');
+    assert.equal(await page.getAttribute('.swatches button','title'),'桜色');
+    await page.click('#tools button:nth-child(4)');
+    assert.equal(await page.locator('#direction input').inputValue(),'5');
+    await page.click('#undo');
+    assert.ok(await page.isDisabled('#undo'));
+    await page.click('#sound');
+    await page.reload();
+    await page.waitForSelector('#photo:enabled');
+    assert.equal(await page.getAttribute('html','lang'),'ja');
+    assert.equal(await page.getAttribute('#sound','aria-pressed'),'false');
+    await page.click('#sound');
+    assert.equal(await page.getAttribute('#sound','aria-pressed'),'true');
+    await toggle.click();await page.keyboard.press('Escape');
+    assert.ok(await page.isHidden('#language-list'));
+    await change('zh-CN');
+    assert.equal(await page.locator('#tools button[aria-pressed=true]').innerText(),'修剪');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close()}
+});

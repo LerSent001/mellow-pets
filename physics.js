@@ -1,16 +1,10 @@
+import {photoPets} from './photo-pets.js?v=salon6';
 import * as T from './vendor/three.module.min.js';
 import {ChaosHairSimulator} from './mesh-2-hair/ChaosHairSimulator.js?v=salon';
 
 // Breed-specific collision volumes in normalised pet coordinates (+Z forward).
 // Each ellipsoid is [cx,cy,cz, rx,ry,rz]. The pet is still while grooming.
-const rigs={
-  cat:{head:[0,1.56,.398,.406,.364,.365],body:[0,.846,.084,.474,.666,.511],
-    rump:[0,.49,-.33,.531,.461,.50],leg:[.177,.376,.352,.128,.36,.139],unit:.60,stiff:.34},
-  snow:{head:[0,1.50,.191,.445,.411,.398],body:[0,.875,.054,.532,.634,.489],
-    rump:[0,.478,-.26,.551,.433,.44],leg:[.199,.394,.277,.131,.36,.138],unit:.57,stiff:.38},
-  apricot:{head:[0,1.536,.218,.387,.405,.358],body:[0,.84,.066,.438,.65,.408],
-    rump:[0,.495,-.297,.474,.455,.48],leg:[.19,.405,.251,.124,.379,.127],unit:.54,stiff:.415}
-};
+const rigs=photoPets;
 function anatomy(kind,guideBudget){
   const {head,body,rump,leg,unit}=rigs[kind];
   return {guideBudget,semantics:{faceUnit:unit,noseTip:[0,head[1]-.13,head[2]+head[5]],
@@ -48,7 +42,7 @@ function sampleLocks(full,weight,face,workCloud){
   return {cloud,roots,cells,lengths};
 }
 
-export function petPhysics(kind,full,weight,face,normals,workCloud){
+export function petPhysics(kind,full,weight,face,normals,workCloud,extent){
   const {cloud,roots,cells,lengths}=sampleLocks(full,weight,face,workCloud);
   const sim=new ChaosHairSimulator(),count=cloud.strandCount;
   sim.bind(cloud,anatomy(kind,count));
@@ -153,7 +147,7 @@ export function petPhysics(kind,full,weight,face,normals,workCloud){
       const id=active[at],g=cells[id],remaining=1-values[id*4+2];
       if(!pressure[g]){redraw(id);sever(id);continue}
       if(mark)mark(id);
-      const scale=gain[id]*remaining*remaining*Math.min(1,influence[id]/Math.max(.01,pressure[g]));
+      const scale=gain[id]*extent[id]*remaining*remaining*Math.min(1,influence[id]/Math.max(.01,pressure[g]));
       for(let p=1;p<=3;p++){
         const j=id*16+p*4,k=g*16+p*4,b=id*12+3*p;
         // Project each follower back to its own segment length. Different
@@ -166,7 +160,7 @@ export function petPhysics(kind,full,weight,face,normals,workCloud){
         draw[j+1]=draw[j-3]+y*lengthScale;
         draw[j+2]=draw[j-2]+z*lengthScale;
         const offset=(draw[j]-rest[b])**2+(draw[j+1]-rest[b+1])**2+(draw[j+2]-rest[b+2])**2;
-        draw[j+3]=Math.min(1,Math.sqrt(offset)*1.73/Math.max(.028,lengths[id]));
+        draw[j+3]=Math.min(1,Math.sqrt(offset)*1.73/Math.max(.028,lengths[id]*extent[id]));
 
       }
     }

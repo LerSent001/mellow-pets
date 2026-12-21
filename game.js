@@ -1,12 +1,16 @@
-import {studio,porcelain} from './studio.js?v=window';
+import {t,languageSwitch} from './language.js?v=salon6';
+import {dockIcons} from './tool-icons.js?v=salon6';
+import {photoPets} from './photo-pets.js?v=salon6';
+import {colourPanel,sprayIcon} from './palette.js?v=salon6';
+import {studio} from './studio.js?v=salon6';
 
-import {instruments} from './instruments.js?v=window';
-import {preloadVoices,petVoice} from './voices.js?v=window';
+import {instruments} from './instruments.js?v=salon6';
+import {preloadVoices,bladeAudio,feedback,silenceFeedback} from './voices.js?v=salon6';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.min.js';
-import {createWater} from './water.js?v=window';
-import {groomable} from './coat.js?v=blend';
-import {createClippings} from './clippings.js?v=blend';
+import {createWater} from './water.js?v=salon6';
+import {groomable} from './coat.js?v=salon6';
+import {createClippings} from './clippings.js?v=salon6';
 const $=s=>document.querySelector(s);
 const canvas=$('#game'), scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.1,60);
 const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
@@ -24,15 +28,9 @@ function fitTexture(tex){
   tex.image=image;tex.needsUpdate=true;
 }
 const water=createWater(scene);
-// Original exports from studio.tripo3d.com/workspace/generate/<task id>
-// cat      09f74bf9-22a5-413f-83b4-a3ffac7297f6
-// snow     3a21c58b-0667-4f12-a472-7f1506694041
-// apricot  27752927-a499-471b-bd6e-87307d4ed6f9
-// room     4e659f0e-4399-4238-9133-584b549f368b
-// bath     82981218-7ec1-4d3b-ae53-b819ef6e56e5
-const pets=[['cat','糯米','布偶猫'],['snow','奶团','奶白博美'],['apricot','布丁','杏色玩具贵宾']];
-const tools=['洗澡','冲洗','梳毛','修剪'];
-const hints=['揉出泡泡','冲掉泡沫和盆里的落毛','沿想要的方向梳理',''];
+import {pets} from './pets.js?v=salon6';
+const tools=['泡泡','冲洗','梳毛','修剪','染色','生毛'];
+const hints=['抹上泡泡','冲掉污渍、泡泡和落毛','','','',''];
 const icons={
   undo:'M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2',
   restart:'M4 11a8 8 0 1 1 2.6 7M4 4v7h7',
@@ -40,9 +38,15 @@ const icons={
   mute:'M3 9h4l5-5v16l-5-5H3z M16 9l6 6m0-6-6 6'
 };
 function icon(id,name=id){$('#'+id).innerHTML='<svg viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>'}
-['restart','sound','undo'].forEach(id=>icon(id));
+['restart','undo'].forEach(id=>icon(id));
+$('#undo-dye').innerHTML=$('#undo').innerHTML;
+const palette=colourPanel($('#palette'),()=>{
+  if(!ready)return;
+  finish();pet.coat.undoDye();dirty=true;update();
+});
 const cache=new Map();
-let pet,selected=0,tool=3,angle=0,target=0,sound=true,ready=false,ac,source,drag;
+const query=new URLSearchParams(location.search);
+let pet,selected=0,tool=query.has('grow')?5:query.has('diy')?4:3,angle=0,target=0,sound=true,ready=false,ac,source,drag;
 const group=new T.Group();scene.add(group);
 function shadow(y,w,d,alpha){
   const img=document.createElement('canvas');img.width=img.height=256;
@@ -50,11 +54,11 @@ function shadow(y,w,d,alpha){
   gradient.addColorStop(0,'rgba(68,38,17,1)');gradient.addColorStop(.58,'rgba(68,38,17,.72)');gradient.addColorStop(1,'rgba(68,38,17,0)');
   c.fillStyle=gradient;c.fillRect(0,0,256,256);
   const object=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({map:new T.CanvasTexture(img),transparent:true,opacity:alpha,depthWrite:false}));
-  object.rotation.x=-Math.PI/2;object.position.y=y;scene.add(object);
+  object.renderOrder=-3;object.rotation.x=-Math.PI/2;object.position.y=y;scene.add(object);
 }
-const floorY=-.153;
+const floorY=-.257;
 let dirty=true;
-const room=studio(scene,renderer,floorY,()=>{dirty=true});
+const room=studio(scene,renderer,floorY);
 shadow(.014,2.15,2.15,.68);
 // A small occlusion decal follows the actual footprint as the pet turns.
 function contactShadow(model,positions){
@@ -73,71 +77,36 @@ function contactShadow(model,positions){
   const plane=new T.Mesh(new T.PlaneGeometry(256/112,256/112),new T.MeshBasicMaterial({
     map:new T.CanvasTexture(field),transparent:true,opacity:.83,depthWrite:false
   }));
-  plane.rotation.x=-Math.PI/2;plane.position.y=.022;
+  plane.renderOrder=-2;plane.rotation.x=-Math.PI/2;plane.position.y=.022;
   model.add(plane);
+  return plane;
 }
 
 const homePitch=Math.atan2(2.94,6.75),distance=Math.hypot(6.75,2.94);
 let pitch=homePitch,centerY=.8,span=4,pixels=170,power=0,bladeWidth=1;
-let choosing=false,panX=0,panY=0;
+let panX=0,panY=0;
+function homeView(){
+  const view=photoPets[pet.kind];
+  target=angle=group.rotation.y=view?.yaw??0;
+  pitch=view?.pitch??homePitch;
+  detail();
+}
 function aimCamera(){
   const y=centerY+panY*Math.cos(pitch),z=-panY*Math.sin(pitch);
   camera.position.set(panX,y+distance*Math.sin(pitch),z+distance*Math.cos(pitch));
-  room.fit(span,camera.aspect,centerY,pitch);
+  room.fit(span,camera.aspect);
   camera.lookAt(panX,y,z);camera.updateMatrixWorld();dirty=true;
 }
-function detail(x,y){
-  choosing=false;
-  const close=x!==undefined;
-  // Translate parallel to the image plane so each ray and the tooth guide
-  // still use the same projection. Recompute pixels per model unit too.
-  panX=close?.86*(x-innerWidth*.5)*span/innerHeight:0;
-  panY=close?.86*(innerHeight*.5-y)*span/innerHeight-.108:0;
-  setZoom(close?2.1:1);
+function detail(){
+  panX=panY=0;
+  setZoom(1);
 }
 function setZoom(zoom){
-  choosing=false;
-  const close=zoom>1;
   camera.zoom=zoom;
   camera.updateProjectionMatrix();
   pixels=innerHeight*camera.zoom/span;
   aimCamera();hideBlade();
-  $('#detail').setAttribute('aria-pressed',close);
-  $('#detail').title=close?'返回全景':'放大局部';
-  $('#detail').setAttribute('aria-label',$('#detail').title);
   $('#task').hidden=true;
-}
-$('#detail').onclick=()=>{
-  if(!ready||drag)return;
-  advanceBlade(0,true);dismiss();hideBlade();
-  if(choosing||camera.zoom!==1){detail();return}
-  choosing=true;canvas.style.cursor='zoom-in';
-  $('#detail').setAttribute('aria-pressed','true');
-  clearTimeout(hintId);
-  $('#task').hidden=false;
-  $('#task').textContent='点选要放大的部位';
-};
-async function fixture(id){
-  const {scene:object}=await loader.loadAsync('models/'+id+'.glb');
-  object.traverse(o=>{
-    if(!o.isMesh)return;
-    o.geometry.rotateY(-Math.PI/2);
-    if(id==='bath'){
-      // Keep the back of the basin high but reveal the clippings behind the front lip.
-      const pos=o.geometry.attributes.position;
-      for(let i=0;i<pos.count;i++){
-        const y=pos.getY(i),front=T.MathUtils.smoothstep(pos.getZ(i),.02,.45);
-        pos.setY(i,y-.44*front*Math.max(0,y-.068));
-      }
-      o.geometry.computeVertexNormals();
-    }
-    fitTexture(o.material.map);
-    porcelain(o);
-  });
-  object.scale.set(2.54,1.88,2.54);
-  object.position.y=floorY;
-  renderer.shadowMap.needsUpdate=true;
-  scene.add(object);dirty=true;
 }
 // Only sample continuous input. Do not interpret idle or tab pauses as
 // slow GPU frames. Reduce pixel cost before dropping any editable guides.
@@ -160,10 +129,17 @@ function deviceRatio(w,h){
 }
 function resize(){
   const w=innerWidth,h=innerHeight;
-  const small=w<=900&&h>580;
-  const top=small?125:h<=580?56:108,bottom=h<=580?107:small?208:153;
+  // Reserve the docked controls even when changing tools to keep the pet still.
+  const landscape=h<=580&&w>=480,small=w<=900&&!landscape;
+  const top=landscape?56:small?120:108;
+  let bottom=156;
+  if(landscape)bottom=124;
+  else if(small){
+    if(w<=570)bottom=h<=580?224:h<740?248:232;
+    else bottom=w<=760?212:228;
+  }
   span=Math.max(3.02*h/Math.max(200,h-top-bottom),(small?2.86:3.54)*h/w);
-  centerY=.804+(top-bottom)*.5*span/h;
+  centerY=.726+(top-bottom)*.5*span/h;
   camera.aspect=w/h;
   pixels=h*camera.zoom/span;
   camera.fov=T.MathUtils.radToDeg(2*Math.atan(span/(2*distance)));
@@ -177,24 +153,29 @@ function selectTool(i){
   if(drag)finish();
   advanceBlade(0,true);
   if(!ready)return;
-  dismiss();
-  if(choosing)detail();
+
   tool=i;
   pet.water=i===1;water.reset(pet.coat);
   pet.coat.select(i);dirty=true;
   if(i>=2)pet.coat.prepare(camera);
   hideBlade();
 
-  $('#cursor').style.backgroundPosition=sprite(i);
+  $('#cursor').hidden=true;
+  $('#cursor').style.width='';
+  $('#cursor').style.backgroundPosition=i>=4?'':sprite(i);
+  $('#cursor').classList.toggle('growth',i===5);
   $('#cursor').classList.toggle('comb',i===2);
   update();
 }
 function update(){
   $('#task').hidden=true;
-  $('#judge').disabled=false;
+  $('#photo').disabled=!ready;
   $('#blade').hidden=$('#clip-options').hidden=tool!==3;
-  $('#undo').disabled=!pet.coat.canUndo;
-  $('#hint').textContent=hints[tool];
+  $('#comb-options').hidden=tool!==2;
+  $('#growth-options').hidden=tool!==5;
+  $('#undo-growth').disabled=$('#undo').disabled=!pet.coat.canUndo;
+  palette.show(tool===4,pet.coat.dye);
+  $('#hint').textContent=t(hints[tool]);
   [...$('#tools').children].forEach((b,i)=>b.setAttribute('aria-pressed',tool===i));
   [...$('#pets').children].forEach((b,i)=>b.setAttribute('aria-pressed',selected===i));
 }
@@ -210,21 +191,45 @@ const rad=Math.PI/180;
 function guideRadius(){
   return scissors?Math.max(26,pixels*.215)*bladeWidth:Math.max(12,pixels*.135)*bladeWidth;
 }
+// Same end stops and default as the original continuous tool controls.
+// Leave more room between the longer guards for grown-out coats.
+const guardHeights=[0,15,35,60,100],bladeScales=[.35,.65,1,1.3,1.6];
+const lengths=['短绒','偏短','适中','偏长','长毛'];
+const widths=['极窄','偏窄','标准','偏宽','极宽'];
+const blades=['极短','偏短','标准','偏长','极长'];
+function markLevel(input,names){
+  const index=input.valueAsNumber-1;
+  const label=input.closest('label');
+  const caption=t(names[index]);
+  label.querySelector('output').value=caption;
+  input.setAttribute('aria-valuetext',t('{n} 档，{label}',{n:input.value,label:caption}));
+  label.querySelectorAll('.levels span').forEach((n,i)=>n.classList.toggle('chosen',index===i));
+  return index;
+}
+function fillTrack(input){
+  input.style.setProperty('--stop',100*(input.valueAsNumber-input.min)/(input.max-input.min)+'%');
+}
+for(const input of document.querySelectorAll('input[type="range"]:not(.levels input)')){
+  fillTrack(input);
+  input.addEventListener('input',()=>fillTrack(input));
+}
 function profile(){
-  const tilt=Number(tiltInput.value),height=Number(guardInput.value);
-  bladeWidth=Number(widthInput.value)*.01;
+  fillTrack(tiltInput);fillTrack(dirInput);
+  const tilt=tiltInput.valueAsNumber,height=guardHeights[markLevel(guardInput,lengths)];
+  bladeWidth=bladeScales[markLevel(widthInput,scissors?blades:widths)];
   roll=tilt*rad;guard=.0019*height;direction=dirInput.value*rad;
   $('#tilt output').value=(tilt>0?'+':'')+tilt+'°';
-  $('#length output').value=height?height/5+' 档':'短绒';
   $('#direction output').value=dirInput.value+'°';
-  $('#guard output').value=Number(bladeWidth.toFixed(2))+'×';
-  $('#guard span').textContent=scissors?'刃长':'刀宽';
-  widthInput.setAttribute('aria-label',scissors?'剪刀刃长':'刀头宽度');
+  $('#guard span').textContent=t(scissors?'刃长':'刀宽');
+  widthInput.setAttribute('aria-label',t(scissors?'剪刀刃长':'刀头宽度'));
   for(const name of ['#section','#tilt','#length','#powers'])$(name).toggleAttribute('hidden',scissors);
   for(const name of ['#shear-section','#direction','#flip'])$(name).toggleAttribute('hidden',!scissors);
   cutterButtons.forEach((b,i)=>b.setAttribute('aria-pressed',i===Number(scissors)));
   $('#axis-line').setAttribute('transform','rotate('+dirInput.value+' 72 36)');
-  const half=Math.min(58,42*bladeWidth)*Math.cos(roll);
+  const reach=18*bladeWidth;
+  $('#axis-line path').setAttribute('d','M'+(72-reach)+' 36H'+(72+reach));
+  $('#axis-line circle').setAttribute('cx',72+reach);
+  const half=36*bladeWidth*Math.cos(roll);
   const slope=Math.tan(roll)*.68;
   const h=57-height*.257-Math.abs(slope)*half;
   const cut=x=>Math.max(6,h-slope*(x-72));
@@ -237,22 +242,31 @@ function profile(){
     fibres+='M'+x+' 62Q'+(x-2)+' '+(tip+5)+' '+x+' '+tip;
   }
   $('#strands').setAttribute('d',fibres);
-  if(hover)showBlade(hover.x,hover.y);
+  if(hover&&tool===3)showBlade(hover.x,hover.y);
   if(tool===3&&drag?.prev&&!drag.rotate)showBlade(drag.prev.x,drag.prev.y,drag.ux,drag.uy);
   dirty=true;
 }
+function projectedBlade(x,y){
+  return guideRadius()*Math.cos(pet.coat.shearPose(x,y,direction,camera).yaw);
+}
 function showBlade(x,y,ux=0,uy=-1){
-  instrumentsView.aim({x,y,ux,uy,scissors,angle:direction,roll,radius:guideRadius()});
+  const surface=scissors?pet.coat.shearPose(x,y,direction,camera):null;
+  instrumentsView.aim({x,y,ux,uy,scissors,angle:direction,roll,radius:guideRadius(),surface});
   dirty=true;
 }
 function hideBlade(){
   hover=null;
   if(instrumentsView.visible){instrumentsView.hide();dirty=true}
-  if(!drag)canvas.style.cursor=choosing?'zoom-in':'grab';
+  if(!drag)canvas.style.cursor='grab';
+}
+let statusText='正在准备洗护台…';
+function statusMessage(message){
+  statusText=message;
+  $('#task').textContent=t(message,{pet:t(pets[selected][1])});
 }
 function info(message){
   clearTimeout(hintId);
-  $('#task').textContent=message;$('#task').hidden=false;
+  statusMessage(message);$('#task').hidden=false;
   hintId=setTimeout(()=>{if(ready)$('#task').hidden=true},3000);
 }
 function adjustAngle(delta){
@@ -260,20 +274,21 @@ function adjustAngle(delta){
   let degrees=Number(input.value)+delta;
   if(scissors)degrees=degrees>180?degrees-360:degrees< -180?degrees+360:degrees;
   input.value=degrees;profile();
+  if(Math.abs(delta)<180)tickSlider(input);
 }
 for(const input of [tiltInput,guardInput,dirInput,widthInput])input.oninput=profile;
 $('#flip').onclick=()=>adjustAngle(180);
 $('#neutral').onclick=()=>{
-  if(scissors)dirInput.value=0;else tiltInput.value=guardInput.value=0;
-  widthInput.value=100;profile();
+  const inputs=scissors?[dirInput,widthInput]:[tiltInput,guardInput,widthInput];
+  for(const input of inputs)input.value=input.defaultValue;
+  profile();
 };
 cutterButtons.forEach((button,i)=>button.onclick=()=>{
   if(!ready||scissors===!!i)return;
-  finish();advanceBlade(0,true);hideBlade();dismiss();pet.coat.select(3);
+  finish();advanceBlade(0,true);hideBlade();pet.coat.select(3);
   scissors=!!i;profile();
-  if(choosing)detail();
   const small=innerWidth<=760;
-  info(scissors?(small?'按住瞄准，松开下剪':'沿虚线下剪 · Q / E 调角度'):(small?'倾斜刀头修渐层':'Q / E 调倾角 · 留长限制剪深'));
+  info(scissors?(small?'按住瞄准，松开下剪':'点击下剪 · Q / E 调角度'):(small?'倾斜刀头修渐层':'Q / E 调倾角 · 留长限制剪深'));
 });
 // Keep the focus under the mouse at its actual depth for each wheel gesture.
 let zoomAt=-Infinity,focusDistance=distance;
@@ -302,122 +317,208 @@ canvas.addEventListener('wheel',e=>{
   setZoom(zoom);
 },{passive:false});
 window.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&(choosing||camera.zoom!==1)&&!drag){detail();return}
-  if(!ready||tool!==3||e.metaKey||e.ctrlKey||e.altKey||$('#confirm').open)return;
+  if(e.key==='Escape'&&!$('#confirm').open&&camera.zoom!==1&&!drag){detail();return}
+  if(!ready||tool!==3||e.metaKey||e.ctrlKey||e.altKey||$('#confirm').open||!$('#language-list').hidden)return;
   if(e.code==='KeyQ'||e.code==='KeyE'){e.preventDefault();adjustAngle(e.code==='KeyQ'?-5:5)}
 });
 profile();
 
 $('#undo').onclick=()=>{
   if(!ready)return;
-  finish();advanceBlade(0,true);dismiss();pet.coat.undo();dirty=true;update();
+  finish();advanceBlade(0,true);pet.coat.undo();dirty=true;update();
 };
+$('#undo-growth').innerHTML=$('#undo').innerHTML;
+$('#undo-growth').onclick=$('#undo').onclick;
 preloadVoices();
-let stopVoice,hideResult,reply;
-function dismiss(){
-  clearTimeout(hideResult);
-  $('#reaction').hidden=true;
-  stopVoice?.();stopVoice=null;reply=null;
-  pet?.coat.react(0,0);dirty=true;
-}
-$('#reaction').onclick=dismiss;
-$('#judge').onclick=()=>{
-  if(!ready)return;
-  finish();advanceBlade(0,true);dismiss();
-  if(choosing)detail();
-  $('#task').hidden=true;
-  const result=pet.coat.evaluate(),low=result?.score<60;
-  $('#points').textContent=result?result.score:'';
-  $('#exclaim').textContent=!result?'先剪一笔试试':low?(pet.kind==='cat'?'嘶——！':pet.kind==='snow'?'汪！汪！':'汪！'):result.score>=90?'喜欢这个造型！':'很有想法！';
-  $('#comment').textContent=result?.comment||'长短随你，留长毛也能得高分';
-  $('#reaction').classList.toggle('low',low);
-  $('#reaction').hidden=false;
-  hideResult=setTimeout(dismiss,4700);
-  if(!result)return;
-  if(low){
-    if(sound){ac??=new AudioContext();ac.resume()}
-    target=Math.round(angle/(2*Math.PI))*2*Math.PI;
-    pitch=homePitch;detail();
-  }
-  reply={at:performance.now()+(low?Math.min(280,Math.abs(angle-target)*180):0),low,started:false};
-};
-function response(ms){
-  const t=(ms-reply.at)/1000;
-  if(t<0)return;
-  if(!reply.started){
-    if(sound&&reply.low&&ac)stopVoice=petVoice(ac,pet.kind);
-    reply.started=true;
-  }
-  const pulse=(at,d)=>Math.sin(Math.PI*T.MathUtils.clamp((t-at)/d,0,1))**2;
-  const hiss=reply.low&&pet.kind==='cat';
-  const move=!reply.low?-.56*pulse(0,.42):hiss?pulse(0,.86)**.43:pulse(0,.24)+(pet.kind==='snow'?pulse(.30,.23):0);
-  pet.coat.react(move,hiss?move:0);
-  if(t>=1){reply=null;pet.coat.react(0,0)}
-  dirty=true;
-}
 let introShown=false;
+// Keep only the current and most recently visited simulations. A dormant
+// pet needs its edits and undo records, not its full physics and GPU buffers.
+const savedPets=new Map();
+let loading;
+function parkPrevious(){
+  for(const [i,old] of cache){
+    if(old===pet)continue;
+    savedPets.set(i,{coat:old.coat.save(),clippings:old.clippings.save()});
+    old.coat.dispose();
+    old.shadow.material.map.dispose();
+    old.shadow.material.dispose();
+    old.shadow.geometry.dispose();
+    cache.delete(i);
+  }
+}
+async function modelBytes(id,signal){
+  const path='models/rigged/'+id+'.glb';
+  // The standalone build supplies an in-memory asset reader.
+  if(typeof offlineBytes==='function')return offlineBytes(path);
+  const response=await fetch(path+'?v=salon6',{signal,cache:'force-cache'});
+  if(!response.ok)throw Error('Model '+id+': HTTP '+response.status);
+  return response.arrayBuffer();
+}
+async function createPet(i,signal){
+  const [id,name]=pets[i];
+  const bytes=await modelBytes(id,signal);
+  if(signal.aborted)return;
+  parkPrevious();
+  const {scene:model}=await loader.parseAsync(bytes,'');
+  let mesh;model.traverse(o=>{if(o.isSkinnedMesh)mesh=o});
+  if(signal.aborted){mesh.material.map.image.close?.();return}
+  mesh.castShadow=true;
+  const surface=mesh.geometry;
+  fitTexture(mesh.material.map);
+  const clippings=createClippings(mesh,id);
+  const coat=groomable(mesh,id,clippings,renderer);
+  const saved=savedPets.get(i);
+  if(saved){
+    coat.restore(saved.coat);clippings.restore(saved.clippings);
+    savedPets.delete(i);
+  }
+  const pick=new T.Mesh(surface,mesh.material);
+  pick.matrixAutoUpdate=false;pick.matrixWorld=mesh.matrixWorld;
+  const shadow=contactShadow(model,surface.attributes.position.array);
+  const current={kind:id,model,shadow,mesh,pick,name,coat,clippings,water:false};
+  cache.set(i,current);
+  return current;
+}
 async function selectPet(i){
+  if(i===selected&&(ready||loading))return;
   if(drag)finish();
   advanceBlade(0,true);
-  dismiss();hideBlade();
-  const [id,name]=pets[i];selected=i;ready=false;
-  $('#judge').disabled=true;$('#task').hidden=false;
-  $('#task').textContent='正在接'+name+'过来…';
-  if(!cache.has(i)){
-    cache.set(i,loader.loadAsync('models/rigged/'+id+'.glb?v=ruff').then(({scene:model})=>{
-      let mesh;model.traverse(o=>{if(o.isMesh)mesh=o});
-      // Rigged GLBs already use pet space. The original Studio exports stay intact.
-      mesh.castShadow=true;
-      const surface=mesh.geometry;
-      fitTexture(mesh.material.map);
-
-      const clippings=createClippings(mesh,id);
-      const coat=groomable(mesh,id,clippings,renderer);
-      // Gestures dismiss reactions. At rest the shared triangle buffer
-      // gives identical hits without skinning every triangle on the CPU.
-      const pick=new T.Mesh(surface,mesh.material);
-      pick.matrixAutoUpdate=false;pick.matrixWorld=mesh.matrixWorld;
-      contactShadow(model,surface.attributes.position.array);
-      return {kind:id,model,mesh,pick,name,coat,clippings,water:false};
-    }));
-  }
+  hideBlade();
+  loading?.abort();
+  const request=loading=new AbortController();
+  selected=i;ready=false;
+  $('#photo').disabled=true;$('#task').hidden=false;
+  $('#pets').setAttribute('aria-busy','true');
+  statusMessage('正在接{pet}过来…');
   try{
-    const current=await cache.get(i);
-    if(i!==selected)return;
-    group.clear();
-    if(pet)scene.remove(pet.clippings.group);
-    if(pet&&current!==pet&&(innerWidth<760||matchMedia('(pointer: coarse)').matches))pet.coat.sleep();
-    pet=current;group.add(pet.model);
-    scene.add(pet.clippings.group);
-    target=angle=group.rotation.y=0;pitch=homePitch;detail();ready=true;selectTool(tool);
+    const current=cache.get(i)??await createPet(i,request.signal);
+    if(request.signal.aborted)return;
+    if(current!==pet){
+      group.clear();
+      if(pet)scene.remove(pet.clippings.group);
+      pet=current;group.add(pet.model);
+      scene.add(pet.clippings.group);
+      homeView();
+    }
+    ready=true;selectTool(tool);
     if(!introShown){
       introShown=true;
-      info(innerWidth<=900?'拖动空白处转身或俯看':'拖空白处转身 · 滚轮缩放 · Q / E 调角度');
+      info(tool===5?'按住喷雾，停留越久毛越长':tool===4?'先染毛尖，剪短后露出底色':innerWidth<=900?'拖动空白处转身或俯看':'拖空白处转身 · 滚轮缩放 · Q / E 调角度');
     }
-  }catch(e){console.error(e);cache.delete(i);$('#task').textContent='加载失败，点击头像重试'}
+  }catch(e){
+    if(request.signal.aborted)return;
+    console.error(e);
+    // A failed download must not lock the player out of the previous pet.
+    if(pet){
+      selected=pets.findIndex(([id])=>id===pet.kind);
+      ready=true;update();
+    }
+    info('加载失败，点击头像重试');
+  }finally{
+    if(loading===request){
+      loading=null;
+      $('#pets').removeAttribute('aria-busy');
+    }
+  }
 }
 for(const [i,[id,name,breed]] of pets.entries()){
   const b=document.createElement('button');b.title=breed;b.setAttribute('aria-label',name+' · '+breed);
-  b.innerHTML='<span class="face" style="background-image:url(art/'+id+'.jpg)"></span>'+name;
+  b.innerHTML='<span class="face" style="background-image:url(art/'+id+'.jpg?v=front)"></span><span class="name">'+name+'</span>';
   b.onclick=()=>selectPet(i);$('#pets').append(b);
 }
 tools.forEach((label,i)=>{
   const b=document.createElement('button');
-  b.innerHTML='<span class="tool" style="background-position:'+sprite(i)+'"></span>'+label;
+  const artwork=dockIcons[i]??(i===4?sprayIcon:$('#growth-icon').innerHTML);
+  b.innerHTML=artwork+label;
   b.onclick=()=>selectTool(i);$('#tools').append(b);
 });
-$('#sound').onclick=()=>{sound=!sound;icon('sound',sound?'sound':'mute');stopAudio();if(!sound)stopVoice?.()};
+const soundKey='mellow-pets.sound';
+try{sound=localStorage.getItem(soundKey)!=='off'}catch{/* Session only. */}
+function showSound(){
+  icon('sound',sound?'sound':'mute');
+  $('#sound').setAttribute('aria-pressed',String(sound));
+}
+showSound();
+$('#sound').onclick=()=>{
+  sound=!sound;
+  showSound();
+  try{localStorage.setItem(soundKey,sound?'on':'off')}catch{/* Session only. */}
+  if(!sound){stopAudio();snipping?.stop();silenceFeedback()}
+};
+// Snapshot only the WebGL layers. The tool overlay is drawn in a later pass.
+const print=$('#print');
+let printTimer,printURL;
+document.addEventListener('pointerdown',e=>{
+  if(printURL&&!print.contains(e.target))retirePrint();
+},true);
+function retirePrint(){
+  clearTimeout(printTimer);print.hidden=true;
+  if(printURL)URL.revokeObjectURL(printURL);
+  printURL=null;
+}
+$('#photo').onclick=()=>{
+  if(!ready||drag)return;
+  advanceBlade(0,true);hideBlade();
+  pet.coat.renderCoat(angle,pitch,camera.zoom,false);
+  room.shadows(pet,angle);room.focus(camera);
+  renderer.render(scene,camera);
+  const label=pet.name,filename=t(label)+'-'+Date.now()+'.png';
+  canvas.toBlob(blob=>{
+    if(!blob){info('快照生成失败，请重试');return}
+    retirePrint();
+    printURL=URL.createObjectURL(blob);
+    print.href=printURL;print.download=filename;
+    print.querySelector('img').src=printURL;
+    print.dataset.pet=label;
+    print.querySelector('span').textContent=t(label);
+    print.hidden=false;
+    print.click();
+    printTimer=setTimeout(retirePrint,5200);
+  },'image/png');
+  dirty=true;
+};
 $('#restart').onclick=()=>{
   if(!ready)return;
-  $('#question').textContent='重新造型 · '+pet.name+'？';
-  $('#explain').textContent='会恢复原来的毛长和毛流，清空盆里的落毛。';
+  $('#question').textContent=t('重新造型 · {pet}？',{pet:t(pet.name)});
+  $('#explain').textContent=t('会恢复原来的毛色、毛长和毛流，清空盆里的落毛。');
+  $('#confirm').returnValue='no';
   $('#confirm').showModal();
 };
-$('#confirm').onclose=()=>{if($('#confirm').returnValue==='yes'){passes.length=samples.length=0;finish();pet.coat.reset();pet.clippings.reset();pet.water=false;target=angle=group.rotation.y=0;pitch=homePitch;detail();selectTool(tool)}};
+$('#confirm').onclose=()=>{if($('#confirm').returnValue==='yes'){passes.length=samples.length=0;finish();pet.coat.reset();pet.clippings.reset();pet.water=false;homeView();selectTool(tool)}};
+function audioReady(){
+  if(!sound||!window.AudioContext)return false;
+  try{
+    ac??=new AudioContext();
+    if(ac.state==='suspended')ac.resume().catch(()=>{});
+    return true;
+  }catch{return false}
+}
+function cue(name,level=null){
+  if(!audioReady())return;
+  feedback(ac,name,level);
+}
+let lastGreeting=-Infinity;
+function greetPet(){
+  lastGreeting=performance.now();
+  const id=pets[selected][0];
+  cue(id==='lop'?'pop':id==='cat'||id==='shaded'?'laowu':'woof');
+}
+function tickSlider(input){
+  cue('pop',(input.valueAsNumber-input.min)/(input.max-input.min));
+}
+document.addEventListener('click',e=>{
+  const button=e.target.closest('button');
+  if(!button||button.disabled)return;
+  if(button.parentElement===$('#pets')){
+    greetPet();
+  }else cue('pop');
+});
+document.addEventListener('input',e=>{
+  if(e.target.type==='range')tickSlider(e.target);
+});
 let noise;
 function startAudio(){
-  if(!sound||source)return;
-  ac??=new AudioContext();ac.resume();
+  if(source||!audioReady())return;
   const buf=noise??ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
   if(!noise){
     noise=buf;
@@ -425,8 +526,8 @@ function startAudio(){
     for(let i=0;i<channel.length;i++)channel[i]=Math.random()*2-1;
   }
   const filter=ac.createBiquadFilter(),vol=ac.createGain();
-  filter.type='bandpass';filter.frequency.value=[970,4300,1100,155][tool];
-  filter.Q.value=tool===3?6:.65;vol.gain.value=tool===3?.38:.075;
+  filter.type='bandpass';filter.frequency.value=[970,4300,1100,155,6200,3300][tool];
+  filter.Q.value=.65;vol.gain.value=tool===5?.045:.075;
   source=ac.createBufferSource();source.buffer=buf;source.loop=true;
   source.connect(filter).connect(vol).connect(ac.destination);source.start();
 }
@@ -469,19 +570,11 @@ function rinse(x,y,hit){
 // and pressure belong to the input, never to the number of rendered frames.
 const passes=[],samples=[];
 let frame=0,lastShear=-Infinity,strokeID=0;
-function snipSound(){
-  if(!sound)return;
-  ac??=new AudioContext();ac.resume();
-  const duration=.085,click=ac.createBuffer(1,Math.ceil(ac.sampleRate*duration),ac.sampleRate);
-  const data=click.getChannelData(0);
-  let prev=0;
-  for(let i=0;i<data.length;i++){
-    const t=i/ac.sampleRate,n=Math.random()-.5;
-    data[i]=.32*(n-prev)*Math.exp(-t*55)+.074*Math.sin(11200*t)*Math.exp(-t*86)+
-      (t>.022?.17*(n-prev)*Math.exp(-140*(t-.022)):0);
-    prev=n;
-  }
-  const src=ac.createBufferSource();src.buffer=click;src.connect(ac.destination);src.start();
+let snipping;
+function bladeStart(shears){
+  if(!audioReady())return;
+  if(shears)snipping=bladeAudio(ac,true);
+  else source??=bladeAudio(ac,false);
 }
 function snip(e){
   const x=e.clientX,y=e.clientY;
@@ -498,8 +591,8 @@ function closeScissors(ms,release=false){
   const {x,y}=drag.prev;
   if(ms-drag.lastSnip<178||Math.hypot(x-drag.cutX,y-drag.cutY)<3)return;
   drag.lastSnip=ms;drag.cutX=x;drag.cutY=y;
-  instrumentsView.close(ms);
-  samples.push({x,y,scissors:true,radius:guideRadius(),angle:direction,stroke:drag.stroke});
+  instrumentsView.close(ms);bladeStart(true);
+  samples.push({x,y,scissors:true,radius:projectedBlade(x,y),angle:direction,stroke:drag.stroke});
 }
 function pushClipper(e){
   const x=e.clientX,y=e.clientY,prev=drag.prev,now=e.timeStamp||performance.now();
@@ -507,6 +600,7 @@ function pushClipper(e){
   if(prev&&dist<.55)return true;
   if(!prev){
     drag.ux=0;drag.uy=-1;
+    bladeStart(false);
     drag.speed=2.2;drag.stroke=drag.serial=++strokeID;drag.travel=0;
     drag.turnX=x;drag.turnY=y;drag.vx=drag.vy=0;
     canvas.style.cursor='none';
@@ -567,16 +661,16 @@ function advanceBlade(ms,flush=false){
     if(!flush&&(ms<p.due||frame===p.frame))break;
     passes.shift();
     if(p.scissors){
-      if(!flush)snipSound();
-      if(drag?.stroke===p.stroke&&drag.prev){p.x=drag.prev.x;p.y=drag.prev.y;p.angle=direction}
+      if(drag?.stroke===p.stroke&&drag.prev){p.x=drag.prev.x;p.y=drag.prev.y;p.angle=direction;p.radius=projectedBlade(p.x,p.y)}
     }
     removed+=pet.coat.apply(p.x,p.y,3,p.prev,camera,p).removed;
   }
   if(removed){
-    if(!flush&&!scissors){startAudio();lastShear=ms}
+    if(!flush&&!scissors){source?.load?.(true);lastShear=ms}
     $('#undo').disabled=false;
   }
   if(flush||(!passes.length&&(!drag||drag.rotate))){
+    pet.coat.endTrim();
     $('#cursor').hidden=true;
     canvas.style.cursor=drag?.rotate?'grabbing':'grab';
     if(flush)stopAudio();
@@ -584,21 +678,71 @@ function advanceBlade(ms,flush=false){
   }
   dirty=true;
 }
+const combSize=$('#comb-options input');
+function combRadius(){return Math.max(8,pixels*Number(combSize.value)*.01)}
+function aimComb(e,angle=-.56){
+  const radius=combRadius();
+  $('#cursor').style.setProperty('--comb-diameter',2*radius+'px');
+  cursor(e);canvas.style.cursor='none';
+  if(!drag)hover={x:e.clientX,y:e.clientY};
+  instrumentsView.aim({x:e.clientX,y:e.clientY,brush:true,radius:T.MathUtils.clamp(radius,16,52),angle});
+  dirty=true;
+}
+const nozzleSize=$('#growth-options input');
+function growthRadius(){return Math.max(9,pixels*Number(nozzleSize.value)*.01)}
+function aimGrowth(e){
+  $('#cursor').style.width=growthRadius()*2+'px';
+  cursor(e);canvas.style.cursor='none';
+}
+function advanceGrowth(flush=false){
+  if(tool!==5||!drag?.prev)return;
+  const now=performance.now(),elapsed=(now-drag.growTime)*.001;
+  if(!flush&&elapsed<.024)return;
+  drag.growTime=now;
+  pet.coat.grow(drag.prev.x,drag.prev.y,growthRadius(),Math.min(.2,elapsed));
+  $('#undo-growth').disabled=!pet.coat.canUndo;
+  dirty=true;
+}
 function stroke(e){
   dirty=true;
   if(tool===3)return scissors?snip(e):pushClipper(e);
   const prev=drag.prev;
-  const hit=pet.coat.apply(e.clientX,e.clientY,tool,prev,camera);
+  if(tool===5){
+    drag.prev={x:e.clientX,y:e.clientY};
+    aimGrowth(e);
+    if(!prev){
+      drag.growTime=performance.now()-60;
+      $('#cursor').classList.add('mist');
+      advanceGrowth();startAudio();
+    }
+    return true;
+  }
+  if(tool===4){
+    const x=e.clientX,y=e.clientY;
+    const distance=prev?Math.hypot(x-prev.x,y-prev.y):0;
+    const steps=palette.segments(pixels,distance);
+    palette.aim(pixels);cursor(e);canvas.style.cursor='none';
+    let brush;
+    for(let i=1;i<=steps;i++){
+      brush=palette.brush(pixels,distance/steps);
+      const px=i===steps?x:prev.x+(x-prev.x)*i/steps;
+      const py=i===steps?y:prev.y+(y-prev.y)*i/steps;
+      drag.prev=pet.coat.colourStroke(px,py,drag.prev,camera,brush);
+    }
+    if(drag.prev.touched&&brush.mode!=='erase'){startAudio();drag.lastSpray=performance.now()}
+    $('#undo-dye').disabled=!pet.coat.dye.canUndo;
+    return;
+  }
+  const hit=pet.coat.apply(e.clientX,e.clientY,tool,prev,camera,tool===2?{radius:combRadius()}:null);
   drag.prev=hit;drag.lastWater=performance.now();
   if(tool===2){
-    cursor(e);canvas.style.cursor='none';
     if(prev){
       const dx=hit.x-prev.x,dy=hit.y-prev.y;
       // Pivot around the bristles, with the handle trailing the stroke.
-      const turn=54*dx/Math.max(2,Math.hypot(dx,dy))-33;
+      const turn=66*dx/Math.max(2,Math.hypot(dx,dy))-18;
       drag.turn=(drag.turn??0)*.64+.36*turn;
     }
-    $('#cursor').style.setProperty('--turn',(drag.turn??0)+'deg');
+    aimComb(e,-(drag.turn??-30)*Math.PI/180);
     if(hit.touched){drag.lastComb=performance.now();startAudio()}
     else stopAudio();
     return true;
@@ -619,7 +763,7 @@ function stroke(e){
 // Test the gesture origin once, before any brush can touch a nearby hair.
 // A turn remains a turn even when a finger crosses the entire animal.
 function onWorkSurface(x,y){
-  if(tool===3&&scissors&&pet.coat.canSnip(x,y,guideRadius(),direction,camera))return true;
+  if(tool===3&&scissors&&pet.coat.canSnip(x,y,projectedBlade(x,y),direction,camera))return true;
   if(tool>=2&&pet.coat.onSurface(x,y,camera))return true;
   uv.set(2*x/innerWidth-1,1-2*y/innerHeight);
   ray.setFromCamera(uv,camera);
@@ -639,19 +783,17 @@ function track(e){
 }
 canvas.onpointerdown=e=>{
   track(e);
-  if(!ready||drag)return;
-  if(choosing){detail(e.clientX,e.clientY);return}
+  if(!ready||drag||!e.isPrimary)return;
   $('#task').hidden=true;
-  if(!$('#reaction').hidden)dismiss();
   if(passes.length||samples.length)advanceBlade(0,true);
   hideBlade();
   const rotate=e.button===2||!onWorkSurface(e.clientX,e.clientY);
   // Hold the displayed angle fixed during a grooming stroke.
   target=angle;
   const pan=camera.zoom!==1&&(e.button===2||e.shiftKey);
-  drag={id:e.pointerId,touch:e.pointerType==='touch',x:e.clientX,y:e.clientY,pitch,angle,pan,panX,panY,rotate:pan||rotate,prev:null};
+  drag={id:e.pointerId,tapStart:e.timeStamp,touch:e.pointerType==='touch',x:e.clientX,y:e.clientY,pitch,angle,pan,panX,panY,rotate:pan||rotate,prev:null};
   canvas.setPointerCapture(e.pointerId);
-  if(drag.rotate)canvas.style.cursor='grabbing';
+  if(drag.rotate){canvas.style.cursor='grabbing';$('#cursor').hidden=true}
   else {stroke(e);closeScissors(performance.now())}
 };
 canvas.oncontextmenu=e=>e.preventDefault();
@@ -659,30 +801,44 @@ canvas.onpointermove=e=>{
   if(e.pointerType!=='touch'||drag)track(e);
   if(!ready)return;
   if(!drag){
-    if(choosing){canvas.style.cursor='zoom-in';return}
     if(passes.length||samples.length)return;
     const x=e.clientX,y=e.clientY;
+    if(tool===2&&e.pointerType!=='touch')return aimComb(e);
+    if(tool===5&&e.pointerType!=='touch')return aimGrowth(e);
+    if(tool===4&&e.pointerType!=='touch'){
+      palette.aim(pixels);cursor(e);canvas.style.cursor='none';return;
+    }
     if(tool===3&&e.pointerType!=='touch'&&
         (pet.coat.onSurface(x,y,camera)||pet.coat.hitFur(x,y,camera)||
-          scissors&&pet.coat.canSnip(x,y,guideRadius(),direction,camera))){
+          scissors&&pet.coat.canSnip(x,y,projectedBlade(x,y),direction,camera))){
       hover={x,y};showBlade(x,y);canvas.style.cursor='none';
     }else hideBlade();
     return;
   }
   if(drag.id!==e.pointerId)return;
+  if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>6)drag.tapStart=-Infinity;
   if(drag.pan){
     panX=T.MathUtils.clamp(drag.panX-(e.clientX-drag.x)/pixels,-1.25,1.25);
     panY=T.MathUtils.clamp(drag.panY+(e.clientY-drag.y)/pixels,-1.45,1.55);
     aimCamera();
   }else if(drag.rotate){
     target=drag.angle+(e.clientX-drag.x)*.012;
-    pitch=T.MathUtils.clamp(drag.pitch+(e.clientY-drag.y)*.0045,.15,1.33);
+    pitch=T.MathUtils.clamp(drag.pitch+(e.clientY-drag.y)*.0045,.10,1.33);
     aimCamera();
   }
   else stroke(e);
 };
 function finish(){
+  if(tool===5&&drag?.prev){
+    advanceGrowth(true);pet.coat.endGrowth();
+    $('#cursor').classList.remove('mist');
+  }
+  if(tool===4&&drag?.prev)pet.coat.dye.end();
   if(tool===2&&drag?.prev)pet.coat.endBrush();
+  if(tool===3&&drag?.prev){
+    stopAudio();
+    if(!passes.length&&!samples.length)pet.coat.endTrim();
+  }
 
   water.aim(null);drag=null;
   if(passes.length||samples.length)return;
@@ -693,10 +849,14 @@ function finish(){
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
   if(e.pointerType==='touch'||e.type==='pointercancel')pointer=null;
   if(e.pointerId!==drag?.id)return;
+  // Short taps greet the pet. Keep sustained passes, basin taps and turns quiet.
+  if(e.type==='pointerup'&&!drag.rotate&&drag.prev&&e.timeStamp-drag.tapStart<225&&
+    Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<=6&&performance.now()-lastGreeting>1350&&
+    (tool!==3||!scissors||pet.coat.onSurface(drag.x,drag.y,camera)))greetPet();
   if(drag.touch&&e.type==='pointerup')closeScissors(performance.now(),true);
   finish();
 };
-canvas.onpointerleave=()=>{pointer=null;if(!drag&&!passes.length&&!samples.length)hideBlade()};
+canvas.onpointerleave=()=>{pointer=null;if((tool===2||tool>=4)&&!drag)$('#cursor').hidden=true;if(!drag&&!passes.length&&!samples.length)hideBlade()};
 window.addEventListener('blur',()=>{pointer=null;finish();hideBlade()});
 
 let last=0,lastEye=0,flexing=false;
@@ -704,13 +864,16 @@ renderer.setAnimationLoop(ms=>{
   frame++;frameBudget(ms);
   closeScissors(ms);
   if(instrumentsView.animating)dirty=true;
-  if(reply)response(ms);
   const eyeDt=Math.min(.05,(ms-lastEye)*.001);lastEye=ms;
-  if(ready&&pet.coat.follow(camera,drag?.rotate||reply?null:pointer,eyeDt))dirty=true;
+  if(ready&&pet.coat.follow(camera,drag?.rotate?null:pointer,eyeDt))dirty=true;
   if(!passes.length&&!samples.length&&!dirty&&!drag&&!pet?.clippings.moving&&!flexing&&!water.active&&angle===target&&ms-last*1000<40)return;
   const t=ms/1000,dt=Math.min(.05,t-last);last=t;
-  if(tool===3&&source&&ms-lastShear>110)stopAudio();
+  if(tool===4&&source&&ms-drag?.lastSpray>115)stopAudio();
+  if(tool===3&&source&&ms-lastShear>110&&lastShear!==-Infinity){
+    source.load?.(false);lastShear=-Infinity;
+  }
   if(tool===2&&source&&ms-drag?.lastComb>95)stopAudio();
+  advanceGrowth();
   advanceBlade(ms);
   // Holding the guard down keeps the next tuft flat without feeding new
   // hair to the teeth or generating any more clippings.
@@ -737,11 +900,21 @@ renderer.setAnimationLoop(ms=>{
   water.animate(t,dt,pet?.water,angle,pitch);
   pet?.coat.renderCoat(angle,pitch,camera.zoom,limited);
   room.shadows(pet,angle);
+  room.focus(camera);
   renderer.render(scene,camera);
   if(instrumentsView.visible){
     instrumentsView.draw(renderer,ms,!!drag&&!drag.rotate);
     if(!drag&&!hover&&!passes.length&&!instrumentsView.animating)hideBlade();
   }
 });
-fixture('bath');
-selectPet(0);
+languageSwitch(()=>{
+  [...$('#pets').children].forEach((button,i)=>{
+    const [,name,breed]=pets[i];
+    button.setAttribute('aria-label',t(name)+' · '+t(breed));
+  });
+  statusMessage(statusText);
+  $('#hint').textContent=t(hints[tool]);
+  if(!print.hidden)print.querySelector('span').textContent=t(print.dataset.pet);
+  profile();
+});
+selectPet(Math.max(0,pets.findIndex(([id])=>id===query.get('pet'))));

@@ -1,14 +1,42 @@
+import {dyeStride} from './dye.js?v=salon6';
 import * as T from './vendor/three.module.min.js';
 
 // Repack only when turning past a sector boundary. Keep a margin around
 // the outline, including side-facing locks, and discard hidden back fibres.
-export function ribbons(geometry,points,uv,flow,lead,bend,tuft,values,binding,area,limits){
+export function ribbons(geometry,points,uv,flow,lead,bend,tuft,values,binding,area,limits,ink){
   const n=points.length/3;
   const ids=new Uint32Array(n),slot=new Int32Array(n).fill(-1);
   const fixed=new T.InstancedInterleavedBuffer(new Float32Array(n*18),18).setUsage(T.DynamicDrawUsage);
   const pose=new T.InstancedInterleavedBuffer(new Float32Array(n*16),16).setUsage(T.DynamicDrawUsage);
   const rig=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
   geometry.setAttribute('binding',rig);
+  // One attribute slot for the colours, stamp coverage and physical tip
+  // length. Float32 represents every integer up through 0xffffff exactly.
+  const colour=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute('packedDye',colour);
+  const dyedBlocks=new Uint8Array(Math.ceil(n/128));
+  let dyed=false;
+  function recolour(id){
+    if(slot[id]>=0){dyedBlocks[slot[id]>>7]=1;dyed=true}
+  }
+  function uploadColour(){
+    if(!dyed)return;
+    for(let b=0;b*128<geometry.instanceCount;b++){
+      if(!dyedBlocks[b])continue;
+      const start=b*128;
+      while(dyedBlocks[b+1])b++;
+      const end=Math.min(geometry.instanceCount,b*128+128);
+      for(let i=start;i<end;i++){
+        const j=ids[i]*dyeStride;
+        colour.array[i*4]=ink[j]*65536+ink[j+1]*256+ink[j+2];
+        colour.array[i*4+1]=ink[j+4]*65536+ink[j+5]*256+ink[j+6];
+        colour.array[i*4+2]=ink[j+3]*65536+ink[j+7]*256+ink[j+8];
+        colour.array[i*4+3]=ink[j+9]+64*ink[j+10]+4096*ink[j+11]+262144*ink[j+12];
+      }
+      colour.addUpdateRange(start*4,(end-start)*4);
+    }
+    dyedBlocks.fill(0);dyed=false;colour.needsUpdate=true;
+  }
   const field=(name,data,offset,size)=>geometry.setAttribute(name,new T.InterleavedBufferAttribute(data,size,offset));
   field('root',fixed,0,3);field('direction',fixed,3,3);
   field('lead',fixed,6,3);field('bend',fixed,9,3);
@@ -65,11 +93,13 @@ export function ribbons(geometry,points,uv,flow,lead,bend,tuft,values,binding,ar
       a[at+14]=tuft[id*2];a[at+15]=tuft[id*2+1];a[at+16]=Math.sqrt(area[id]);a[at+17]=limits[id];
     }
     geometry.instanceCount=cursor;
+    dyedBlocks.fill(1);dyed=true;
     rig.clearUpdateRanges();rig.addUpdateRange(0,cursor*4);rig.needsUpdate=true;
     fixed.clearUpdateRanges();fixed.addUpdateRange(0,cursor*18);fixed.needsUpdate=true;
     all();
   }
   function upload(draw){
+    uploadColour();
     if(!dirty)return;
     const a=pose.array;
     const length=geometry.instanceCount;
@@ -87,5 +117,5 @@ export function ribbons(geometry,points,uv,flow,lead,bend,tuft,values,binding,ar
     }
     dirty=false;blocks.fill(0);pose.needsUpdate=true;
   }
-  return {orient,mark,all,upload};
+  return {orient,mark,all,upload,recolour,resetColour(){dyedBlocks.fill(1);dyed=true}};
 }

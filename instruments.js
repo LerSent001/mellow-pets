@@ -1,6 +1,7 @@
+import {createBrush} from './brush.js?v=salon6';
 import * as T from './vendor/three.module.min.js';
-import {createClipper} from './clipper.js?v=salon';
-import {createScissors} from './scissors.js?v=salon';
+import {createClipper} from './clipper.js?v=salon6';
+import {createScissors} from './scissors.js?v=salon6';
 
 // Orthographic display keeps the tooth span and the scissors' cutting line
 // exactly aligned with the hair intersections at any zoom or camera angle.
@@ -12,19 +13,8 @@ export function instruments(){
   const key=new T.DirectionalLight(0xfff8ee,1.95),rim=new T.DirectionalLight(0xe3f4ff,1);
   key.position.set(-3,4,5);rim.position.set(3,1,-1);
   scene.add(new T.HemisphereLight(0xfffbf7,0xffe5f5,1.7),key,rim,group);
-  group.add(clipper,scissors);
-  const marks=new T.Group();
-  group.add(marks);
-  // A fine broken line shows where the two open blades will meet.
-  for(const [color,thickness,z] of [[0x215344,.087,.32],[0xf5fff2,.039,.34]]){
-    const material=new T.MeshBasicMaterial({color});
-    const dashes=new T.InstancedMesh(new T.PlaneGeometry(1,1),material,13);
-    for(let j=0;j<13;j++){
-      const cap=j===0||j===12;
-      dashes.setMatrixAt(j,new T.Matrix4().makeScale(cap?thickness:.107,cap?.25:thickness,1).setPosition((j-6)/6,0,z));
-    }
-    dashes.frustumCulled=false;marks.add(dashes);
-  }
+  const brush=createBrush();
+  group.add(clipper,scissors,brush);
   let pose,closedAt=-Infinity,busy=false;
   function aim(p){pose=p}
   function close(ms){closedAt=ms;busy=true}
@@ -36,17 +26,19 @@ export function instruments(){
     camera.left=-w/2;camera.right=w/2;camera.top=h/2;camera.bottom=-h/2;
     camera.updateProjectionMatrix();
     group.position.set(x-w/2,h/2-y,0);group.scale.setScalar(radius);
-    clipper.visible=!snip;scissors.visible=snip;
-    if(snip){
+    brush.visible=!!pose.brush;clipper.visible=!snip&&!brush.visible;scissors.visible=!!snip;
+    if(brush.visible){
+      group.rotation.set(-.42,.34,angle,'ZYX');
+    }else if(snip){
       const dt=Math.max(0,ms-closedAt);
       const open=dt<64?1-dt/64:dt<100?0:Math.min(1,(dt-100)/118);
       busy=dt<218;
       scissors.userData.open(open);
-      group.rotation.set(0,0,-angle,'ZYX');
-      marks.visible=open>.52;
+      // Project local X onto the chosen direction. Only yaw shortens
+      // the closed edge, by the same cosine used by the cutting test.
+      group.rotation.set(pose.surface.bank,pose.surface.yaw,-angle,'ZYX');
     }else{
       group.rotation.set(-.26,-roll,Math.atan2(-ux,-uy),'ZYX');
-      marks.visible=false;
       clipper.userData.run(active?ms/1000:null);
     }
     renderer.autoClear=false;

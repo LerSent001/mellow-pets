@@ -13,3 +13,4 @@ node_modules/
 /models/rigged/*.md
 /bind-pets.py
 /mesh-2-hair/*.mjs
+/models/references/

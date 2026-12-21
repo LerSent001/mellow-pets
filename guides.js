@@ -253,7 +253,7 @@ export function bladeField(count,values,limits){
     }
     return Math.min(1,Math.max(0,penetration/.052));
   }
-  function touch(ax,ay,bx,by,r,pass,accept,comb){
+  function touch(ax,ay,bx,by,r,pass,accept,comb,brushing=false){
     const dx=bx-ax,dy=by-ay,inv=1/(dx*dx+dy*dy||1),ir=1/(r*r);
     const span=Math.sqrt(dx*dx+dy*dy);
     const n=nearby(ax,ay,bx,by,r+Math.min(maxSpan*.62,cell*1.1),pass);
@@ -266,7 +266,9 @@ export function bladeField(count,values,limits){
     const contact=Math.max(r*.52,scale*.042),limit=contact*contact;
     for(let j=0;j<n;j++){
       const id=candidates[j];
-      if(!extended[id])continue;
+      // The teeth of a comb go through the loose layers of the same
+      // tuft. Skin visibility below still protects the far side of the pet.
+      if(brushing||!extended[id])continue;
       const k=id*4,end=(1-values[k+2])*3;
       for(let p=end;p>.01;p-=.5){
         const index=Math.min(2,Math.floor(p)),b=k+index,f=p-index;

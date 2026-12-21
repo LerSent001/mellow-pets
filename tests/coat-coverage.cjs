@@ -13,7 +13,9 @@ test('short coat outline stays covered behind long fibres at 4x',async()=>{
     // Insert the probes only in the test page. No debug API in the game.
     for(const [file,marker,code] of [
       ['game','pet=current;',`window.testView=a=>{
-        angle=target=group.rotation.y=a;pitch=.27;panY=.939;panX=.225;setZoom(4);
+        angle=target=group.rotation.y=a;pitch=.27;
+        // Frame the back of the standing coat at each breed's shoulder height.
+        panY=photoPets[pet.kind].head[1]-.97;panX=-.52*Math.sign(a);setZoom(4);
         pet.coat.renderCoat(angle,pitch,4,true);
         return {renderer,camera,group};
       };`],
@@ -26,10 +28,10 @@ test('short coat outline stays covered behind long fibres at 4x',async()=>{
       });
     }
     await page.goto(process.argv[2]||'http://127.0.0.1:8769/');
-    await page.waitForSelector('#judge:enabled');
-    for(let i=0;i<3;i++){
+    await page.waitForSelector('#photo:enabled');
+    for(let i=0;i<6;i++){
       if(i)await page.locator('#pets button').nth(i).click();
-      await page.waitForSelector('#judge:enabled');
+      await page.waitForSelector('#photo:enabled');
       for(const angle of [1.22,1.41,1.58,1.82,2.1,-1.25,-1.41,-1.67,-2.04]){
         const {rows,gaps}=await page.evaluate(angle=>{
           const {renderer,camera,group}=window.testView(angle);

@@ -1,16 +1,28 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>Mellow Pets</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=gaze"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=salon6"></head>
 <body>
 <canvas id="game" aria-label="在宠物身上使用工具，拖动空白处旋转或俯看"></canvas>
 <header><aside id="pets" aria-label="选择宠物"></aside>
 <div class="right">
-<button id="judge" aria-label="造型评分" disabled><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ed8853" d="M8 17 4 31l6-2 4 3 3-14m7-1 4 14-6-2-4 3-3-14"/><path fill="#ffcc60" stroke="#d68328" stroke-width="1.5" d="M16 1Q19 1 21 3Q26 3 26 8Q31 12 27 16Q28 21 22 22Q20 27 16 24Q12 27 10 22Q4 21 5 16Q1 12 6 8Q6 3 11 3Q13 1 16 1Z"/><path fill="#fffcef" d="m16 5 2.6 5.3 5.8.8-4.2 4 1 5.7-5.2-2.7-5.2 2.7 1-5.7-4.2-4 5.8-.8Z"/></svg>造型评分</button>
-<button id="detail" title="放大局部" aria-label="放大局部" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.7"/><path d="m16 16 5 5M7.5 10.5h6"/><path class="plus" d="M10.5 7.5v6"/></svg></button><button id="sound" aria-label="切换声音" title="切换声音"></button><button id="restart" aria-label="重新开始" title="重新开始"></button></div></header>
+<div id="language">
+  <button id="language-toggle" aria-label="切换语言" aria-controls="language-list" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M3 12h18"/></svg>
+    <span>CN</span>
+  </button>
+  <div id="language-list" hidden>
+    <button lang="zh-CN">简体中文</button>
+    <button lang="ja">日本語</button>
+    <button lang="en">English</button>
+  </div>
+</div>
+<button id="photo" title="拍摄并保存快照" aria-label="快照" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h3.1L9 3.5h6L16.9 6H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="12.8" r="4.1"/><path d="M18.7 9h.1"/></svg></button>
+<button id="sound" aria-label="切换声音" title="切换声音"></button><button id="restart" aria-label="重新开始" title="重新开始"></button></div></header>
 <div id="task" role="status">正在准备洗护台…</div>
-<div id="reaction" role="status" aria-live="polite" hidden><strong id="points"></strong><div><b id="exclaim"></b><span id="comment"></span></div></div>
-<aside id="blade" aria-label="修剪角度" hidden>
+<a id="print" title="保存快照" aria-label="保存刚拍的快照" hidden><img alt="造型快照"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
+<footer>
+<aside id="blade" aria-label="刀具设置" hidden>
   <div class="profile" aria-hidden="true"><svg viewBox="0 0 144 72">
     <g id="section"><path id="strands" d=""/><path id="edge" d=""/><circle id="toe" r="3.5"/>
       <path d="M10 65 Q72 62 134 65" fill="none" stroke="#bd9675" stroke-width="4"/></g>
@@ -19,12 +31,48 @@
     </g>
   </svg></div>
   <label class="range" id="tilt"><span>倾角</span><output>0°</output><input type="range" min="-50" max="50" step="5" value="0" aria-label="推子倾角"></label>
-  <label class="range" id="length"><span>留长</span><output>短绒</output><input type="range" min="0" max="100" step="5" value="0" aria-label="留长"></label>
+  <label class="range preset" id="length">
+    <span>留长</span><output>短绒</output>
+    <span class="levels">
+      <input type="range" min="1" max="5" step="1" value="1" aria-label="留长">
+      <span aria-hidden="true">1</span><span aria-hidden="true">2</span><span aria-hidden="true">3</span><span aria-hidden="true">4</span><span aria-hidden="true">5</span>
+    </span>
+  </label>
   <label class="range" id="direction" hidden><span>剪刀角度</span><output>0°</output><input type="range" min="-180" max="180" step="5" value="0" aria-label="剪刀角度"></label>
-  <label class="range" id="guard"><span>刀宽</span><output>1×</output><input type="range" min="35" max="160" step="5" value="100" aria-label="刀头宽度"></label>
+  <label class="range preset" id="guard">
+    <span>刀宽</span><output>标准</output>
+    <span class="levels">
+      <input type="range" min="1" max="5" step="1" value="3" aria-label="刀头宽度">
+      <span aria-hidden="true">1</span><span aria-hidden="true">2</span><span aria-hidden="true">3</span><span aria-hidden="true">4</span><span aria-hidden="true">5</span>
+    </span>
+  </label>
   <button id="neutral" aria-label="恢复刀具默认设置" title="恢复刀具默认设置"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/></svg></button>
 </aside>
-<footer>
+<section id="palette" aria-label="毛色设计" hidden>
+  <div class="swatches" role="group" aria-label="颜色"><label title="自选颜色"><input type="color" aria-label="自选颜色" value="#ff589b"></label></div>
+  <div class="paint-controls">
+    <button data-mode="coat">喷染</button><button data-mode="tips">毛尖</button>
+    <button data-mode="heart" aria-label="爱心印花" title="爱心印花">♥</button><button data-mode="erase">擦除</button>
+    <input type="range" min="6" max="42" value="24" aria-label="笔刷大小" title="笔刷大小">
+    <button id="undo-dye" aria-label="撤销上次染色" title="撤销上次染色"></button>
+  </div>
+</section>
+<label id="comb-options" class="tool-range" hidden>梳理范围<input aria-label="梳理范围" type="range" min="5" max="40" value="22"></label>
+<section id="growth-options" class="tool-range" aria-label="生毛喷雾" hidden>
+  <label>喷雾范围<input aria-label="喷雾范围" type="range" min="5" max="40" value="21"></label>
+  <button id="undo-growth" title="撤销上一笔生毛或修剪" aria-label="撤销上一笔生毛或修剪" disabled></button>
+</section>
+<template id="growth-icon">
+  <svg class="tool bottle" viewBox="0 0 64 64" aria-hidden="true">
+    <g fill="#36c098"><circle cx="7" cy="8" r="2.4"/><circle cx="14" cy="12" r="1.8"/><circle cx="6" cy="18" r="1.6"/></g>
+    <g transform="rotate(12 36 32)">
+      <path fill="#2ab999" d="M16 12Q16 8 20 8H39Q44 8 44 13V18H31L29 14H16Z"/>
+      <rect fill="#edb154" x="29" y="17" width="17" height="10" rx="3"/>
+      <path fill="#2ab999" d="M29 24H46Q55 29 55 44V49Q55 59 45 59H30Q20 59 20 49V44Q20 29 29 24Z"/>
+      <path fill="#fffbe5" d="M37 50Q21 34 35 38L38 42Q39 34 48 33Q49 44 40 45L39 50Z"/>
+    </g>
+  </svg>
+</template>
 <div id="clip-options" hidden>
   <div id="cutters" role="group" aria-label="刀具">
     <button aria-pressed="true">推子</button>
@@ -41,6 +89,13 @@
 if (location.protocol === 'file:') {
   location.replace('./双击游玩.html');
 } else {
-  import('./game.js?v=blend');
+  // Fetch the default model while the module graph loads.
+  if (!new URLSearchParams(location.search).has('pet')) {
+    const link=document.createElement('link');
+    link.rel='preload';link.as='fetch';link.crossOrigin='anonymous';
+    link.href='models/rigged/cat.glb?v=salon6';
+    document.head.append(link);
+  }
+  import('./game.js?v=salon6');
 }
 </script></body></html>

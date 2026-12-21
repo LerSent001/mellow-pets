@@ -30,15 +30,9 @@ def bundle():
             for source in (root / folder).glob('*.js'):
                 shutil.copyfile(source, stage / folder / source.name)
         game = stage / 'game.js'
-        src = replace(game.read_text(), "loader.loadAsync('models/'+id+'.glb')",
-                      "loader.parseAsync(offlineBytes('models/'+id+'.glb'),'')")
-        src = replace(src, "loader.loadAsync('models/rigged/'+id+'.glb?v=ruff')",
-                      "loader.parseAsync(offlineBytes('models/rigged/'+id+'.glb'),'')")
-        src = replace(src, "url(art/'+id+'.jpg)", "url(data:image/jpeg;base64,'+offlineAssets['art/'+id+'.jpg']+')")
+        src = game.read_text()
+        src = replace(src, "url(art/'+id+'.jpg?v=front)", "url(data:image/jpeg;base64,'+offlineAssets['art/'+id+'.jpg']+')")
         game.write_text(src)
-        studio = stage / 'studio.js'
-        studio.write_text(replace(studio.read_text(), "'art/studio.png'",
-                                  "'data:image/png;base64,'+offlineAssets['art/studio.png']"))
         sound = stage / 'voices.js'
         src = replace(sound.read_text(), """const response=await fetch(new URL('./sound/'+name+'.wav',import.meta.url));
       if(!response.ok)return;
@@ -59,7 +53,7 @@ if __name__ == '__main__':
                   'url(data:image/png;base64,' + encoded(root / 'art/tools.png') + ')')
     html = re.sub(r'<link rel="stylesheet" href="style\.css[^"]*">', lambda _: '<style>'+css+'</style>', html)
     assets = {p.relative_to(root).as_posix(): encoded(p)
-              for pattern in ('models/bath.glb', 'models/rigged/*.glb', 'art/*.jpg', 'art/studio.png', 'sound/*.wav')
+              for pattern in ('models/rigged/*.glb', 'art/*.jpg', 'sound/clipper.wav', 'sound/snip.wav', 'sound/laowu.wav', 'sound/woof.wav', 'sound/pop.wav')
               for p in sorted(root.glob(pattern)) if p.name != 'room.glb'}
     licenses = '\n'.join((root / file).read_text() for file in
                          ('vendor/THREE-LICENSE.txt', 'vendor/Humanoit-LICENSE.txt', 'mesh-2-hair/LICENSE', 'sound/SOURCES.md'))
@@ -79,7 +73,11 @@ if __name__ == '__main__':
     </script>"""
     html, n = re.subn(r'(?s)<script id="game-entry">.*?</script>',
                      lambda _: '<!--\n' + licenses + '\n-->\n' + loader, html)
-    if n != 1 or len(assets) != 10 or 'href="style.css' in html:
+    pets = set(re.findall(r"\['([a-z]+)','[^']+','[^']+'\]", (root / 'pets.js').read_text()))
+    expected = {'sound/clipper.wav', 'sound/snip.wav', 'sound/laowu.wav', 'sound/woof.wav', 'sound/pop.wav'}
+    for pet in pets:
+        expected.update((f'models/rigged/{pet}.glb', f'art/{pet}.jpg'))
+    if n != 1 or not pets or set(assets) != expected or 'href="style.css' in html:
         raise RuntimeError('The offline resources do not match this build')
     temp = output.with_suffix('.tmp')
     temp.write_text(html)

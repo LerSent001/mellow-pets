@@ -78,7 +78,21 @@ export function styleLocks(kind,points,j,flow,lead,bend,tufts,face,mask,tucked){
       // Fit the outside of the original arc. No second tail or extra mesh.
       const arc=1-((x+.008)/.616)**2-((z+.207)/.69)**2;
       const tail=(1-ease(arc,.18,.54))*ease(x,-.196,.033)*
-        (1-ease(z,.32,.427))*(1-ease(y,.36,.48))*ease(y,.035,.156);
+        (1-ease(z,.32,.427))*(1-ease(y,.298,.418))*ease(y,.035,.156);
+      // Overlap the dense, raised tail seam with the longer guard
+      // hairs of the much sparser haunch. Use the same editable guides.
+      const skirt=ease(y,.337,.425)*(1-ease(y,.44,.649))*
+        ease(x,-.241,.042)*(1-ease(z,-.045,.184))*ease(1-arc,.48,.87);
+      if(skirt>0){
+        const radial=Math.max(.2,Math.hypot(x+.008,z+.207));
+        const reach=.233+grain*.079+.026*Math.sin(27*x+16*z);
+        a=blend(a,(x+.008)*reach/radial,skirt);
+        c=blend(c,(z+.207)*reach/radial,skirt);
+        b=blend(b,.009+.043*grain,skirt);
+        // Stagger the tips so the drape does not end at a single height.
+        e=blend(e,-.163+.077*grain+.022*Math.sin(18*x-23*z),skirt);
+        width=blend(width,.91,skirt);
+      }
       if(tail>0){
         const fluff=.187+grain*.043+.012*Math.sin(z*23+y*20);
         const tangentX=-(z+.207)/.69,tangentZ=(x+.008)/.616;
