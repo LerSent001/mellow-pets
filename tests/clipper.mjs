@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bladeField,cutLimit} from '../guides.js';
+import {createClipper} from '../clipper.js';
 import {skinDepth} from '../cut-depth.js';
 
 test('a protruding lock can be trimmed back to an occluding ear',()=>{
@@ -144,4 +145,50 @@ test('a narrow foreground ridge blocks the middle of an otherwise exposed strand
   assert.equal(field.touch(50,50,50,50,2,{serial:1,depth:1},never),0);
   assert.equal(field.fringeDepth(50,50,2),Infinity);
   assert.equal(field.fringeDepth(45,50,2),5);
+});
+
+test('all five guards trim fresh coat, leave increasing lengths and stop on repeat passes',()=>{
+  for(const length of [.07,.15,.36,.53]){
+    let previous=1;
+    for(const guard of [0,.0285,.0665,.114,.19]){
+      const values=new Float32Array(4);
+      const field=bladeField(1,values,new Float32Array([.75]));
+      field.begin(120,120,100,()=>5);
+      for(let p=0;p<4;p++)field.point(0,p,60,60,.04,5,p*length/3);
+      const stroke=serial=>field.touch(40,60,80,60,5,
+        {serial,depth:1.2,guard,roll:5*Math.PI/180},(id,frac)=>values[2]=frac);
+      assert.equal(stroke(1),1);
+      assert.ok(values[2]>0&&values[2]<previous,'length '+length+' guard '+guard);
+      previous=values[2];
+      assert.equal(stroke(2),0);
+      assert.equal(values[2],previous);
+    }
+  }
+});
+
+test('the guide clips below the fixed blade, extends forward and leaves the grip alone',()=>{
+  const tool=createClipper(),guide=tool.getObjectByName('Snap-on guide');
+  const shell=tool.getObjectByName('Lilac shell').geometry.attributes.position;
+  const plate=tool.getObjectByName('Comb'),p=guide.geometry.attributes.position;
+  const grip=()=>Array.from(shell.array).filter((_,i)=>i%3===0&&shell.getY(i/3)<-2);
+  const original=grip();
+  for(const width of [.35,1,1.6]){
+    let reach=0,depth=0;
+    for(const height of [.15,.35,.6,1]){
+      tool.userData.configure(width,height);
+      assert.ok(guide.visible);
+      assert.equal(guide.scale.x,width);
+      assert.equal(plate.scale.x,width);
+      assert.deepEqual(grip(),original);
+      guide.geometry.computeBoundingBox();
+      const {min,max}=guide.geometry.boundingBox;
+      assert.ok(min.y<-.65&&max.y>reach&&min.z<depth&&max.z>.25);
+      reach=max.y;depth=min.z;
+      const version=p.version;
+      tool.userData.configure(width,height);
+      assert.equal(p.version,version);
+    }
+    tool.userData.configure(width,0);
+    assert.equal(guide.visible,false);
+  }
 });

@@ -12,7 +12,7 @@ test('inner Ragdoll tail stays warm at 4x, including cropped fur and undoing blu
       const response=await route.fetch();
       const body=(await response.text()).replace('pet=current;',`pet=current;
         window.tailPixels=(yaw,h)=>{
-          target=angle=group.rotation.y=yaw;pitch=h;
+          target=angle=yaw;pitch=h;
           const spot=new T.Vector3(0,1.422,-.505).applyAxisAngle(new T.Vector3(0,1,0),angle);
           panX=spot.x;panY=(spot.y-centerY)*Math.cos(h)-spot.z*Math.sin(h);
           setZoom(4);pet.coat.renderCoat(angle,pitch,4,false);

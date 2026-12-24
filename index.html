@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>Mellow Pets</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=clay1"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=bay1"></head>
 <body>
 <canvas id="game" aria-label="在宠物身上使用工具，拖动空白处旋转或俯看"></canvas>
 <header><aside id="pets" aria-label="选择宠物"></aside>
@@ -40,13 +40,7 @@
   </div>
 </aside>
 <aside id="blade" aria-label="刀具设置" hidden>
-  <div class="profile" aria-hidden="true"><svg viewBox="0 0 144 72">
-    <g id="section"><path id="strands" d=""/><path id="edge" d=""/><circle id="toe" r="3.5"/>
-      <path d="M10 65 Q72 62 134 65" fill="none" stroke="#bd9675" stroke-width="4"/></g>
-    <g id="shear-section"><circle cx="72" cy="36" r="30" stroke-dasharray="2 5" stroke="#bea487"/><path d="M18 36H126" stroke="#ab926e" stroke-dasharray="4 5"/>
-      <g id="axis-line"><path d="M39 36H105" stroke="#287e6b" stroke-width="4"/><circle cx="102" cy="36" r="4" fill="#fff" stroke="#287e6b"/></g>
-    </g>
-  </svg></div>
+  <div class="profile" aria-hidden="true"><canvas id="tool-model" width="360" height="200"></canvas></div>
   <label class="range" id="tilt"><span>倾角</span><output>0°</output><input type="range" min="-50" max="50" step="5" value="0" aria-label="推子倾角"></label>
   <label class="range preset" id="length">
     <span>留长</span><output>短绒</output>
@@ -113,6 +107,6 @@ if (location.protocol === 'file:') {
     link.href='models/rigged/cat.glb?v=salon6';
     document.head.append(link);
   }
-  import('./game.js?v=clay1');
+  import('./game.js?v=comb1');
 }
 </script></body></html>

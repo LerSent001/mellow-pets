@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 
-// Four draw calls: shell, comb, oscillating cutter and status light.
+// Four draw calls for the clipper, plus one for the optional guide.
 // The front of the stationary teeth spans x=[-1,1] with its edge at y=z=0.
 export function createClipper(){
   const tool=new T.Group();
@@ -10,7 +10,7 @@ export function createClipper(){
     const rgb=new T.Color();
     // Horizontal sections from nose to heel. An exponent below 1 flattens
     // the flanks without the hard corners of a box.
-    function loft(rows,exp=.85,n=24,cx=0,shell=false){
+    function loft(rows,exp=.85,n=24,cx=0,shell=false,tine=false){
       const start=positions.length/3;
       for(let j=0;j<rows.length;j++){
         const [y,w,h,z,tint]=rows[j];
@@ -19,6 +19,10 @@ export function createClipper(){
           const u=Math.sign(c)*Math.abs(c)**exp,v=Math.sign(s)*Math.abs(s)**exp;
           positions.push(cx+w*u,y,z+h*v);
           rgb.setHex(tint);
+          // Shade the recessed inner walls while keeping both outside
+          // cheeks and the top edge exposed to the room light.
+          if(tine&&Math.abs(cx+u*.1)<1)
+            rgb.multiplyScalar(.28+.72*Math.abs(v)**3);
           if(shell){
             const seam=.04+.36*Math.sin((y+2.64)*1.67);
             if(v<seam)rgb.lerp(underside,.78);
@@ -44,7 +48,7 @@ export function createClipper(){
       const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness,metalness}));
       mesh.name=name;tool.add(mesh);return mesh;
     }
-    return {loft,finish};
+    return {loft,finish,positions};
   }
   const underside=new T.Color(0xe6ccfa);
   const body=part('Lilac shell',.31,.04),steel=part('Comb',.29,.26),blade=part('Cutter',.32,.26);
@@ -89,14 +93,76 @@ export function createClipper(){
     blade.loft([[-.123,.021,.012,.118,0xfffbfd],[-.166,.043,.023,.147,0xe2ecff],
       [-.293,.069,.046,.208,0xabb3c7],[-.344,.076,.055,.229,0x666981]],.44,10,(j-4)*pitch);
   }
-  body.finish();steel.finish();
-  const slider=blade.finish();
+  const shell=body.finish(),plate=steel.finish(),slider=blade.finish();
+
+  // The fixed plate is at z=0. A single moulding clips around its two
+  // shoulders. Only the runners below the teeth get longer between stops.
+  function mould(extension){
+    const guard=part('Snap-on guide',.42,.025);
+    const deep=0x218478,mint=0x49cbb0,light=0x9ef0d3;
+    const drop=.095+extension*.62,reach=.32+extension*.78;
+    guard.loft([[-.335,1.015,.036,-.036,deep],[-.395,1.066,.058,-.047,mint],
+      [-.658,1.065,.062,-.046,mint],[-.746,1.01,.048,-.044,deep]],.24,16);
+    for(const side of [-1,1]){
+      // Side clips hug the stationary blade, clear of the oscillating teeth.
+      guard.loft([[-.22,.034,.051,.043,light],[-.34,.061,.165,.094,mint],
+        [-.46,.07,.20,.117,mint],[-.62,.067,.18,.105,deep],
+        [-.706,.052,.091,.01,deep]],.44,10,side*1.027);
+      guard.loft([[-.34,.035,.017,.251,light],[-.438,.082,.036,.279,mint],
+        [-.53,.067,.03,.306,deep]],.48,10,side*.993);
+    }
+    // One tapered tine per stationary tooth. The arch follows the underside
+    // of the steel, leaving open channels to feed hair between the teeth.
+    for(let i=0;i<10;i++){
+      const cx=(i-4.5)*pitch;
+      const row=(y,w,top,bottom,c)=>[y,w,(top-bottom)/2,(top+bottom)/2,c];
+      guard.loft([
+        row(reach,.016,-drop+.065,-drop+.032,light),
+        row(reach-.039,.034,-drop+.112,-drop+.006,light),
+        row(reach*.77,.043,-drop*.57,-drop,mint),
+        row(reach*.34,.047,-drop*.14,-drop,mint),
+        row(.046,.049,.021,-drop,mint),
+        row(-.15,.055,.003,-drop,0x41baa6),
+        row(-.41,.058,.003,-drop*.83-.022,0x37af99),
+        row(-.58,.057,-.019,-drop*.56-.039,deep),
+        row(-.72,.041,-.037,-.099,deep)
+      ],.54,8,cx,false,true);
+    }
+    return guard;
+  }
+  const base=mould(0),guide=base.finish(),tall=mould(1).positions;
+  const shellX=shell.geometry.attributes.position;
+  const normalWidth=shellX.array.filter((_,i)=>i%3===0);
+  let bladeWidth=1,lastHeight=-1;
+  guide.visible=false;
+  tool.userData.configure=(width,height)=>{
+    if(width!==bladeWidth){
+      bladeWidth=width;
+      plate.scale.x=slider.scale.x=guide.scale.x=width;
+      for(let i=0;i<shellX.count;i++){
+        const blend=1-T.MathUtils.smoothstep(-shellX.getY(i),.58,1.63);
+        shellX.setX(i,normalWidth[i]*(1+(width-1)*blend));
+      }
+      shellX.needsUpdate=true;
+      shell.geometry.computeVertexNormals();
+      shell.geometry.computeBoundingSphere();
+    }
+    guide.visible=height>0;
+    if(guide.visible&&height!==lastHeight){
+      const p=guide.geometry.attributes.position;
+      for(let i=0;i<p.array.length;i++)p.array[i]=base.positions[i]+height*(tall[i]-base.positions[i]);
+      p.needsUpdate=true;
+      guide.geometry.computeVertexNormals();
+      guide.geometry.computeBoundingSphere();
+      lastHeight=height;
+    }
+  };
   const led=new T.Mesh(new T.SphereGeometry(1,12,8),new T.MeshBasicMaterial({color:0x80649f}));
   led.scale.set(.122,.041,.031);led.position.set(0,-3.53,1.011);
   tool.add(led);
   tool.userData.run=seconds=>{
     const on=Number.isFinite(seconds);
-    slider.position.x=on?.048*Math.sin(seconds*111):0;
+    slider.position.x=on?.048*bladeWidth*Math.sin(seconds*111):0;
     led.material.color.setHex(on?0x9affdc:0x80649f);
   };
   return tool;

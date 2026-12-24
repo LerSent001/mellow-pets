@@ -1,12 +1,12 @@
 import {drape} from './drape.js?v=salon6';
 import {growthSpray} from './growth.js?v=salon6';
-import {petPhysics} from './physics.js?v=clay1';
+import {petPhysics} from './physics.js?v=comb1';
 import * as T from './vendor/three.module.min.js';
 import {
   trimStrandAtSegment
 } from './mesh-2-hair/StrandSculptEngine.js?v=salon';
 import {guideShape} from './coat-guides.js?v=clay1';
-import {bladeField} from './guides.js?v=clay1';
+import {bladeField,maxGuard} from './guides.js?v=comb1';
 
 // Mesh2Hair's four control points start just above the permanent short coat.
 // Keep the editable rest pose separate from temporary tooth deflections.
@@ -31,7 +31,7 @@ export function petGroom(mesh,lead,bend,values,weight,clippings,kind,face,normal
   const extent=new Float32Array(count).fill(1),stops=limits.slice();
   const longLocks=new Uint8Array(count);
   let longCount=0;
-  const box=new Float32Array(count*4),field=bladeField(count,values,stops);
+  const box=new Float32Array(count*4),field=bladeField(count,values,stops,box);
   function setExtent(id,size){
     extent[id]=size;
     stops[id]=1-(1-limits[id])/extent[id];
@@ -214,7 +214,7 @@ export function petGroom(mesh,lead,bend,values,weight,clippings,kind,face,normal
       for(const [id,entry] of edit.edits)entry[1]=resize(id,entry[1]);
     }
   }
-  let removed,area,stroke,counter=0;
+  let removed,area,stroke,fragments,counter=0;
   function shorten(id,target,where){
     const base=id*12,k=id*4+2,prior=values[k];
     const length=Math.fround(Math.min(1,target)),delta=length-prior;
@@ -231,11 +231,15 @@ export function petGroom(mesh,lead,bend,values,weight,clippings,kind,face,normal
     contactPoint.fromArray(full,at).lerp(v.fromArray(full,at+3),where-n);
     scalePoint(contactPoint,id);
     tip.fromArray(draw,id*16+12);
-    clippings.cut(contactPoint,id,amount/area,delta,tip,stroke);
+    clippings.cut(contactPoint,id,amount/area,delta,tip,stroke,fragments);
     resample(id,length);
   }
   function shear(ax,ay,bx,by,r,trimArea,pass){
     removed=0;area=trimArea;stroke=pass?.stroke??pass?.serial??--counter;
+    // Narrow combs gather shorter, smaller clumps. Count only material
+    // from a real cut; the physical removal and undo records stay intact.
+    const narrow=Math.max(0,1-(pass?.width??1));
+    fragments=pass?.scissors?1:(1+3*narrow)*(1+2*(pass?.guard??0)/maxGuard);
     if(pass?.scissors)field.snip(bx,by,r,pass.angle,shorten);
     else {
       // Bound the distance between depth samples when input events are

@@ -5,9 +5,9 @@ import {fiberAtlas,shortCoat} from './fibers.js?v=salon6';
 import {petRig,skinSource,whiskers} from './rig.js?v=clay1';
 import {eyes,eyeShader} from './gaze.js?v=clay1';
 import {lather} from './lather.js?v=salon6';
-import {ribbons} from './ribbons.js?v=clay1';
-import {stub} from './guides.js?v=clay1';
-import {petGroom} from './groom.js?v=clay1';
+import {ribbons} from './ribbons.js?v=comb1';
+import {stub} from './guides.js?v=comb1';
+import {petGroom} from './groom.js?v=comb1';
 import * as T from './vendor/three.module.min.js';
 
 const deform=`uniform vec2 mood;

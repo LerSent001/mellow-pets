@@ -13,7 +13,7 @@ test('short coat outline stays covered behind long fibres at 4x',async()=>{
     // Insert the probes only in the test page. No debug API in the game.
     for(const [file,marker,code] of [
       ['game','pet=current;',`window.testView=a=>{
-        angle=target=group.rotation.y=a;pitch=.27;
+        angle=target=a;pitch=.27;
         // Frame the back of the standing coat at each breed's shoulder height.
         panY=photoPets[pet.kind].head[1]-.97;panX=-.52*Math.sign(a);setZoom(4);
         pet.coat.renderCoat(angle,pitch,4,true);

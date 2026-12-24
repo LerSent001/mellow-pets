@@ -148,6 +148,7 @@ export function petPhysics(kind,full,weight,face,normals,workCloud,extent){
       if(!pressure[g]){redraw(id);sever(id);continue}
       if(mark)mark(id);
       const scale=gain[id]*extent[id]*remaining*remaining*Math.min(1,influence[id]/Math.max(.01,pressure[g]));
+      const motionScale=1.73/Math.max(.028,lengths[id]*extent[id]);
       for(let p=1;p<=3;p++){
         const j=id*16+p*4,k=g*16+p*4,b=id*12+3*p;
         // Project each follower back to its own segment length. Different
@@ -160,7 +161,7 @@ export function petPhysics(kind,full,weight,face,normals,workCloud,extent){
         draw[j+1]=draw[j-3]+y*lengthScale;
         draw[j+2]=draw[j-2]+z*lengthScale;
         const offset=(draw[j]-rest[b])**2+(draw[j+1]-rest[b+1])**2+(draw[j+2]-rest[b+2])**2;
-        draw[j+3]=Math.min(1,Math.sqrt(offset)*1.73/Math.max(.028,lengths[id]*extent[id]));
+        draw[j+3]=Math.min(1,Math.sqrt(offset)*motionScale);
 
       }
     }

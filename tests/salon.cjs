@@ -14,7 +14,7 @@ test('rear view draws both floor shadows and water before the coat on all pets',
       const response=await route.fetch();
       const body=(await response.text()).replace('pet=current;',`pet=current;
         window.rearView=(yaw,tilt)=>{
-          group.rotation.y=angle=target=yaw;pitch=tilt;aimCamera();
+          angle=target=yaw;pitch=tilt;aimCamera();
           pet.coat.renderCoat(angle,pitch,1,false);
           const order=[],restore=[];
           scene.traverse(o=>{

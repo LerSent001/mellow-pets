@@ -1,6 +1,6 @@
 import {createBrush} from './brush.js?v=salon6';
 import * as T from './vendor/three.module.min.js';
-import {createClipper} from './clipper.js?v=salon6';
+import {createClipper} from './clipper.js?v=comb1';
 import {createScissors} from './scissors.js?v=salon6';
 
 // Off-axis perspective keeps the tool pivot on the pointer. The depth
@@ -37,7 +37,10 @@ export function instruments(){
   }
   function draw(renderer,ms,active,view,coat){
     if(!pose)return;
-    const {x,y,ux,uy,angle,roll,radius,scissors:snip}=pose;
+    const {x,y,ux,uy,angle,roll,scissors:snip,width=1,height=0}=pose;
+    // The cutting test already includes the selected width. Size the grip
+    // once; only the actual head and its clip-on guide follow that setting.
+    const radius=snip||pose.brush?pose.radius:pose.radius/width;
     const w=innerWidth,h=innerHeight;
     camera.projectionMatrix.copy(view.projectionMatrix);
     const m=camera.projectionMatrix.elements;
@@ -57,6 +60,7 @@ export function instruments(){
       group.rotation.set(pose.surface.bank,pose.surface.yaw,-angle,'ZYX');
     }else{
       group.rotation.set(-.26,-roll,Math.atan2(-ux,-uy),'ZYX');
+      clipper.userData.configure(width,height);
       clipper.userData.run(active?ms/1000:null);
     }
     let depth=coat.toolDepth(x,y,view);

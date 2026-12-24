@@ -1,7 +1,7 @@
 // The Chinese source copy is also the lookup key. Only UI text is localized,
 // never pet IDs, tool indices, the editing history or the underlying models.
 const strings={
-  '拖动结饰调整位置 · 拖空白处转身':['リボンをドラッグで移動 · 背景で回転','Drag bows to move · Drag the background to turn'],
+  '拖动结饰调整位置 · 拖空白处转视角':['リボンをドラッグで移動 · 背景で視点回転','Drag bows to move · Drag to orbit'],
   '大小':['サイズ','Size'],'旋转':['回転','Rotate'],'恢复佩戴位置和大小':['位置・サイズ・角度を戻す','Reset position, size and rotation'],
   '装饰':['おしゃれ','Style'],'眼镜':['メガネ','Glasses'],'蝴蝶结':['リボン','Bows'],'领结':['蝶ネクタイ','Bow ties'],
   '佩戴位置':['つける場所','Placement'],'眼睛':['目','Eyes'],'头上':['頭','Head'],'脖子':['首','Neck'],'尾巴':['しっぽ','Tail'],
@@ -53,8 +53,8 @@ const strings={
   'Q / E 调倾角 · 留长限制剪深':['Q / E で傾き調整 · 長さで切りすぎ防止','Q / E to tilt · Length sets the cut limit'],
   '按住喷雾，停留越久毛越长':['長押しするほど毛が伸びます','Hold to spray. Stay longer to grow more.'],
   '先染毛尖，剪短后露出底色':['毛先を染めて切ると元の色に戻ります','Dye the tips, then trim to reveal the base color'],
-  '拖空白处转身 · 双指缩放和移动':['背景で回転・2本指でズームと移動','Drag space to turn · Pinch or pan with two fingers'],
-  '拖空白处转身 · 滚轮缩放 · Q / E 调角度':['背景ドラッグで回転 · ホイールでズーム · Q / E で角度調整','Drag to turn · Scroll to zoom · Q / E to tilt']
+  '拖空白处转视角 · 双指缩放和移动':['背景で視点回転・2本指でズームと移動','Drag to orbit · Pinch or pan with two fingers'],
+  '拖空白处转视角 · 滚轮缩放 · Q / E 调角度':['背景ドラッグで視点回転 · ホイールでズーム · Q / E で角度調整','Drag to orbit · Scroll to zoom · Q / E to tilt']
 };
 const languages=['zh-CN','ja','en'];
 const key='mellow-pets.language';

@@ -22,6 +22,11 @@ def replace(text, before, after, count=1):
     return text.replace(before, after)
 
 
+bay_images = {f'models/seaside/{name}{suffix}.webp': version
+              for name in ('orbit', 'harbour', 'beacon')
+              for suffix, version in [('', 'tide1'), ('-mobile', 'comb1')]}
+
+
 def bundle():
     with tempfile.TemporaryDirectory() as temp:
         stage = Path(temp)
@@ -41,6 +46,13 @@ def bundle():
         src = game.read_text()
         src = replace(src, "url(art/'+id+'.jpg?v=front)", "url(data:image/jpeg;base64,'+offlineAssets['art/'+id+'.jpg']+')")
         game.write_text(src)
+        room = stage / 'riviera.js'
+        src = room.read_text()
+        for path, version in bay_images.items():
+            src = replace(src, f"'{path}?v={version}'", f"'data:image/webp;base64,'+offlineAssets['{path}']")
+        src = replace(src, "new GLTFLoader().loadAsync('models/seaside/orbit.glb?v=tide1')",
+                      "new GLTFLoader().parseAsync(offlineBytes('models/seaside/orbit.glb'),'')")
+        room.write_text(src)
         sound = stage / 'voices.js'
         src = replace(sound.read_text(), """const response=await fetch(new URL('./sound/'+name+'.wav?v=voice2',import.meta.url));
       if(!response.ok)return;
@@ -63,7 +75,7 @@ if __name__ == '__main__':
                   'url(data:image/webp;base64,' + encoded(root / 'art/accessories.webp') + ')')
     html = re.sub(r'<link rel="stylesheet" href="style\.css[^"]*">', lambda _: '<style>'+css+'</style>', html)
     assets = {p.relative_to(root).as_posix(): encoded(p)
-              for pattern in ('models/rigged/*.glb', 'art/*.jpg', 'sound/clipper.wav', 'sound/snip.wav', 'sound/laowu.wav', 'sound/woof.wav', 'sound/pop.wav', 'sound/purr.wav', 'sound/puppy.wav', 'sound/afternoon.mp3')
+              for pattern in ('models/rigged/*.glb', 'art/*.jpg', *bay_images, 'models/seaside/orbit.glb', 'sound/clipper.wav', 'sound/snip.wav', 'sound/laowu.wav', 'sound/woof.wav', 'sound/pop.wav', 'sound/purr.wav', 'sound/puppy.wav', 'sound/afternoon.mp3')
               for p in sorted(root.glob(pattern)) if p.name != 'room.glb'}
     licenses = '\n'.join((root / file).read_text() for file in
                          ('vendor/THREE-LICENSE.txt', 'vendor/Humanoit-LICENSE.txt', 'mesh-2-hair/LICENSE', 'sound/SOURCES.md'))
@@ -85,7 +97,7 @@ if __name__ == '__main__':
     html, n = re.subn(r'(?s)<script id="game-entry">.*?</script>',
                      lambda _: '<!--\n' + licenses + '\n-->\n' + loader, html)
     pets = set(re.findall(r"\['([a-z]+)','[^']+','[^']+'\]", (root / 'pets.js').read_text()))
-    expected = {'sound/clipper.wav', 'sound/snip.wav', 'sound/laowu.wav', 'sound/woof.wav', 'sound/pop.wav', 'sound/purr.wav', 'sound/puppy.wav', 'sound/afternoon.mp3'}
+    expected = {*bay_images, 'models/seaside/orbit.glb', 'sound/clipper.wav', 'sound/snip.wav', 'sound/laowu.wav', 'sound/woof.wav', 'sound/pop.wav', 'sound/purr.wav', 'sound/puppy.wav', 'sound/afternoon.mp3'}
     for pet in pets:
         expected.update((f'models/rigged/{pet}.glb', f'art/{pet}.jpg'))
     if n != 1 or not pets or set(assets) != expected or 'href="style.css' in html:

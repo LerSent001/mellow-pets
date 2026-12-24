@@ -60,13 +60,15 @@ export function ribbons(geometry,points,uv,flow,lead,bend,tuft,values,binding,ar
   // Coarse back-to-front buckets preserve the spatial order within a
   // layer. The work is linear and only runs at sector changes.
   const buckets=new Int32Array(128),depthNext=new Int32Array(n);
-  const blocks=new Uint8Array(Math.ceil(n/128));
+  // Keep writes sparse inside each upload range. A single moving tuft can
+  // touch dozens of depth buckets, each with many stationary neighbours.
+  const blocks=new Uint32Array(Math.ceil(n/32));
   let view=NaN,dirty=false;
   function mark(id){
     const at=slot[id];
-    if(at>=0){blocks[at>>7]=1;dirty=true}
+    if(at>=0){blocks[at>>5]|=1<<(at&31);dirty=true}
   }
-  function all(){blocks.fill(1);dirty=true}
+  function all(){blocks.fill(0xffffffff);dirty=true}
   function orient(angle,pitch=.411){
     const step=Math.PI/12,sector=Math.round(angle/step);
     const tilt=Math.round(pitch/step),key=sector*16+tilt;
@@ -116,18 +118,28 @@ export function ribbons(geometry,points,uv,flow,lead,bend,tuft,values,binding,ar
     if(!dirty)return;
     const a=pose.array;
     const length=geometry.instanceCount;
-    for(let b=0;b*128<length;b++){
-      if(!blocks[b])continue;
-      const start=b*128;
-      while(blocks[b+1])b++;
-      const end=Math.min(length,b*128+128);
-      for(let i=start;i<end;i++){
+    let start=-1,end=0;
+    for(let b=0;b*32<length;b++){
+      let mask=blocks[b];
+      if(!mask)continue;
+      const first=b*32;
+      // Batch gaps smaller than a few kilobytes into a single GPU call.
+      if(start<0)start=first;
+      else if(first-end>64){
+        pose.addUpdateRange(start*16,(end-start)*16);
+        start=first;
+      }
+      end=Math.min(length,first+32);
+      while(mask){
+        const i=first+31-Math.clz32(mask&-mask);
+        if(i>=end)break;
+        mask&=mask-1;
         const id=ids[i],at=i*16,j=id*16;
         for(let d=0;d<4;d++)a[at+d]=values[id*4+d];
         for(let d=4;d<16;d++)a[at+d]=draw[j+d];
       }
-      pose.addUpdateRange(start*16,(end-start)*16);
     }
+    if(start>=0)pose.addUpdateRange(start*16,(end-start)*16);
     dirty=false;blocks.fill(0);pose.needsUpdate=true;
   }
   function resetColour(hasPaint){

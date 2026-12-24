@@ -1,6 +1,8 @@
 // CPU picking and the GPU ribbons evaluate the same curved guides.
 // Parametrise the full strand, preserving the root when shortening a tip.
 export const stub=0;
+// Nominal model-space clearance of the longest shoe on very long hair.
+export const maxGuard=.19;
 // Numerical allowance at triangle edges, in the same units as the model.
 const tolerance=.012;
 export function onGuide(out,pos,lead,bend,j,u){
@@ -23,7 +25,7 @@ export function cutLimit(lead,bend,j,y,face,seed){
 // Sweep a round, feathered guard over projected hair segments. A stroke
 // contributes at most its deepest contact, independent of pointer frequency.
 // Overlapping samples therefore never multiply the pressure.
-export function bladeField(count,values,limits){
+export function bladeField(count,values,limits,bounds){
   const tags=new Uint32Array(count),startLength=new Float32Array(count);
   const arc=new Float32Array(count);
   const first=new Int32Array(count),next=new Int32Array(count*4);
@@ -69,7 +71,9 @@ export function bladeField(count,values,limits){
     const key=b*cols+a;
     next[k]=grid[key];grid[key]=k;
   }
-  function nearby(ax,ay,bx,by,r,cutting){
+  function nearby(ax,ay,bx,by,r,cutting,reach=0){
+    const xMin=Math.min(ax,bx)-reach,xMax=Math.max(ax,bx)+reach;
+    const yMin=Math.min(ay,by)-reach,yMax=Math.max(ay,by)+reach;
     const left=Math.max(0,1+Math.floor((Math.min(ax,bx)-r)/cell));
     const right=Math.min(cols-1,1+Math.floor((Math.max(ax,bx)+r)/cell));
     const top=Math.max(0,1+Math.floor((Math.min(ay,by)-r)/cell));
@@ -78,10 +82,17 @@ export function bladeField(count,values,limits){
     for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
       for(let k=grid[y*cols+x];k!==-1;k=next[k]){
         const id=k>>2;
-        if(visits[id]===stamp||values[id*4+1]>.1)continue;
+        if(visits[id]===stamp)continue;
+        visits[id]=stamp;
+        const offset=id*4;
+        if(values[offset+1]>.1)continue;
+        // The grid cells include a margin for long strands. Reject only
+        // full curves whose projected bounds miss the entire swept tool.
+        if(bounds&&reach&&(bounds[offset]>xMax||bounds[offset+1]<xMin||
+            bounds[offset+2]>yMax||bounds[offset+3]<yMin))continue;
         // A short lock can still be brushed and compressed.
         if(cutting&&values[id*4+2]>=(limits?.[id]??1))continue;
-        visits[id]=stamp;candidates[n++]=id;
+        candidates[n++]=id;
       }
     }
     return n;
@@ -154,6 +165,27 @@ export function bladeField(count,values,limits){
     return hits;
   }
 
+  // Fit the whole set of shoes to each guide's uncut coat. Measuring
+  // from the current tip would ratchet the guard down on every pass.
+  // Keep the existing physical units for long, spray-grown locks.
+  const shoe={level:0,slope:0};
+  function fitGuard(k,limit,guard,slope,half){
+    const base=height[k+1]*3*(1-limit);
+    const peak=Math.max(height[k+1],height[k+2],height[k+3]);
+    const stock=Math.max(0,peak-base);
+    // Preserve fine clearances on tall locks. Compress only the part
+    // of the scale that would otherwise lift the comb above the coat.
+    const knee=.08*stock;
+    const keep=guard<=knee||.68*stock>=maxGuard?guard:knee+(guard-knee)*(.6*stock)/(maxGuard-knee);
+    // At large tilts taper the rise to the available headroom so even
+    // a wide blade can still engage on the low side of a short coat.
+    const rise=Math.abs(slope)*half;
+    const room=Math.max(1e-6,stock-keep);
+    const scale=1/Math.sqrt(1+(rise/room)**2);
+    shoe.level=base+keep+rise*scale;
+    shoe.slope=slope*scale;
+    return shoe;
+  }
   // Clip each guide against the moving teeth. In the local tangent frame
   // the lowest tooth rests on the guard, the other end rises with roll.
   // Height above the root is measured in model units, independent of zoom.
@@ -161,7 +193,8 @@ export function bladeField(count,values,limits){
     const serial=pass.serial||++automatic,travel=pass.travel||0,depth=pass.depth??.29;
     const ux=span?dx/span:pass.ux??0,uy=span?dy/span:pass.uy??-1;
     const roll=pass.roll||0,half=r*Math.cos(roll);
-    const slope=Math.tan(roll)/scale,offset=(pass.guard||0)+Math.abs(slope)*half;
+    const tangent=Math.tan(roll)/scale,guard=pass.guard||0;
+    const raised=guard>0||roll!==0;
     const pad=Math.max(1.6,r*.95),behindLimit=gate+.038;
     let changed=0;
     for(let j=0;j<n;j++){
@@ -169,7 +202,8 @@ export function bladeField(count,values,limits){
       // Leave the selected guard height above the short-coat stop,
       // including small settings that would otherwise have no effect.
       const limit=limits?.[id]??1;
-      const plane=offset+(offset?height[k+1]*3*(1-limit):0);
+      const fit=raised?fitGuard(k,limit,guard,tangent,half):null;
+      const plane=fit?.level??0,slope=fit?.slope??0;
       const fresh=tags[id]!==serial||travel-span-arc[id]>r*3.2;
       const baseline=fresh?prior:startLength[id];
       const end=(1-prior)*3;
@@ -188,7 +222,7 @@ export function bladeField(count,values,limits){
         // Segment vs. the moving guard plane, including a grazing cut
         // halfway between two control points. Interpolate only the part
         // of a fibre still above this plane after previous passes.
-        if(offset){
+        if(raised){
           const h0=height[b]-plane-slope*lateral,h1=height[b+1]-plane-slope*(lateral+vl);
           if(h0<0){
             if(h1<0)continue;
@@ -262,9 +296,9 @@ export function bladeField(count,values,limits){
     return changed;
   }
 
-  function toothContact(id,x,y,ux,uy,half,slope,offset){
+  function toothContact(id,x,y,ux,uy,half,tangent,guard){
     const k=id*4,end=(1-values[k+2])*3;
-    offset+=height[k+1]*3*(1-(limits?.[id]??1));
+    const {level:offset,slope}=fitGuard(k,limits?.[id]??1,guard,tangent,half);
     let penetration=-Infinity;
     for(let j=1;j<=3;j++){
       const b=k+j-1,t=Math.min(1,end-j+1);
@@ -279,7 +313,9 @@ export function bladeField(count,values,limits){
   function touch(ax,ay,bx,by,r,pass,accept,comb,brushing=false){
     const dx=bx-ax,dy=by-ay,inv=1/(dx*dx+dy*dy||1),ir=1/(r*r);
     const span=Math.sqrt(dx*dx+dy*dy);
-    const n=nearby(ax,ay,bx,by,r+Math.min(maxSpan*.62,cell*1.1),pass);
+    // Include both the tapered blade ends and the depth probe on small tips.
+    const reach=Math.max(r,1.6,scale*.042)+.001;
+    const n=nearby(ax,ay,bx,by,r+Math.min(maxSpan*.62,cell*1.1),pass,reach);
     // The teeth sweep a curved strip in view space. Trace its depth along
     // the stroke, so a cheek, an ear and the flank beneath it are separate.
     const steps=Math.min(1023,Math.max(1,Math.ceil(span/Math.max(4,r*.48))));
@@ -313,11 +349,11 @@ export function bladeField(count,values,limits){
     const limitSq=dx*dx+dy*dy;
     const slope=comb?Math.tan(comb.roll)/scale:0;
     const half=comb?comb.radius*Math.cos(comb.roll):0;
-    const stop=comb?comb.guard+Math.abs(slope)*half:0;
+    const raised=comb&&(comb.guard||slope);
     let changed=0;
     for(let j=0;j<n;j++){
       const id=candidates[j],k=id*4,prior=values[k+2];
-      let best=0,station=0,contactDepth=0;
+      let best=0,bestQ=1,station=0,contactDepth=0;
       // Test the continuous surviving interval of each curved guide.
       // The cutting volume can intersect only the tips on a silhouette.
       // A lateral or diagonal pass is just as valid as following the grain.
@@ -342,7 +378,9 @@ export function bladeField(count,values,limits){
           const t=Math.max(0,Math.min(1,(along+f*proj)*inv));
           const ex=x+f*vx-t*dx,ey=y+f*vy-t*dy;
           let q=(ex*ex+ey*ey)*ir;
-          if(q>=1)continue;
+          // The depth penalty can only increase q. Avoid another skin
+          // lookup when a previous station already has better contact.
+          if(q>=bestQ)continue;
           const z=sz[b]+(sz[b+1]-sz[b])*f;
           if(readDepth&&z>readDepth(ax+x+f*vx,ay+y+f*vy)+tolerance)continue;
           const surfaceZ=surface[Math.round(t*steps)];
@@ -355,11 +393,11 @@ export function bladeField(count,values,limits){
             if(q>=1)continue;
           }
           const impact=(1-q)*(1-q)*(1+.82*q);
-          if(impact>best){best=impact;station=(p+f)/end;contactDepth=z}
+          if(impact>best){bestQ=q;best=impact;station=(p+f)/end;contactDepth=z}
         }
       }
       if(best<=0)continue;
-      if(stop)best*=toothContact(id,bx,by,comb.ux,comb.uy,half,slope,stop);
+      if(raised)best*=toothContact(id,bx,by,comb.ux,comb.uy,half,slope,comb.guard||0);
       if(best>0)accept(id,best,station,contactDepth);else continue;
       changed++;
     }

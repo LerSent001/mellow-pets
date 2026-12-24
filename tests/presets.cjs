@@ -68,3 +68,44 @@ test('five stops control the actual cut height and blade span by touch, drag and
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}
 });
+
+test('a narrow, low-power +5 degree pass on the longest stop releases real clumps on every pet',async()=>{
+  const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']});
+  try{
+    const page=await browser.newPage({viewport:{width:1104,height:700},reducedMotion:'reduce'});
+    page.setDefaultTimeout(10000);
+    await page.route('**/game.js*',async route=>{
+      const response=await route.fetch();
+      const body=(await response.text()).replace('pet=current;',`pet=current;
+        window.readTrim=()=>({
+          pet:pet.kind, clumps:pet.clippings.remaining,
+          shortened:pet.mesh.geometry.attributes.care.array.some((v,i)=>i%4===2&&v>0),
+          power, guard, bladeWidth, tilt:Math.round(roll/rad)
+        });`);
+      await route.fulfill({response,body});
+    });
+    await page.goto('http://127.0.0.1:8769/?pet=shaded');
+    await page.waitForSelector('#photo:enabled');
+    for(const [id,value] of [['guard',1],['length',5],['tilt',5]]){
+      await page.locator('#'+id+' input').evaluate((input,v)=>{
+        input.value=v;input.dispatchEvent(new Event('input'));
+      },value);
+    }
+    const measure=()=>page.evaluate(()=>window.readTrim());
+    for(const [idx,pet] of [[4,'shaded'],[0,'cat'],[1,'snow'],[2,'apricot'],[3,'shiba'],[5,'lop']]){
+      if(idx!==4)await page.locator('#pets button').nth(idx).click();
+      await page.waitForSelector('#photo:enabled');
+      const before=await measure();
+      assert.deepEqual(before,{pet,clumps:0,shortened:false,power:0,guard:.19,bladeWidth:.35,tilt:5});
+      await page.mouse.move(555,285);
+      await page.mouse.down();
+      await page.mouse.move(504,393,{steps:16});
+      await page.mouse.up();
+      await page.waitForSelector('#undo:enabled');
+      const after=await measure();
+      assert.ok(after.shortened&&after.clumps>0,pet);
+      await page.click('#undo');
+      assert.deepEqual(await measure(),before);
+    }
+  }finally{await browser.close()}
+});

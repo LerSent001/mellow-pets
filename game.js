@@ -1,20 +1,22 @@
+import {toolPreview} from './tool-preview.js?v=comb1';
+import {maxGuard} from './guides.js?v=comb1';
 import {preparePet} from './pet-loader.js?v=clay1';
 import {petArrival} from './arrival.js?v=clay1';
 import {wardrobe,dressIcon} from './wardrobe.js?v=clay1';
 import {toolEffects} from './tool-fx.js?v=clay1';
-import {t,languageSwitch} from './language.js?v=clay1';
+import {t,languageSwitch} from './language.js?v=orbit1';
 import {dockIcons} from './tool-icons.js?v=salon6';
 import {photoPets} from './photo-pets.js?v=clay1';
 import {colourPanel,sprayIcon} from './palette.js?v=clay1';
-import {studio} from './studio.js?v=clay1';
+import {studio} from './studio.js?v=comb1';
 
-import {instruments} from './instruments.js?v=clay1';
+import {instruments} from './instruments.js?v=comb1';
 import {careAudio,salonMusic,preloadVoices,bladeAudio,feedback,silenceFeedback,toolPop} from './voices.js?v=clay1';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.min.js';
-import {createWater} from './water.js?v=clay1';
-import {groomable} from './coat.js?v=clay1';
-import {createClippings} from './clippings.js?v=clay1';
+import {createWater} from './water.js?v=orbit1';
+import {groomable} from './coat.js?v=comb1';
+import {createClippings} from './clippings.js?v=trim2';
 const $=s=>document.querySelector(s);
 const canvas=$('#game'), scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.1,60);
 const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
@@ -24,6 +26,7 @@ function settleArrival(){
   if(arrival.finish())dirty=true;
 }
 const instrumentsView=instruments();
+const preview=toolPreview($('#tool-model'));
 const loader=new GLTFLoader();
 // Retain the 4K source on disk. Limit decoded texture memory on high-DPI phones.
 function fitTexture(tex,limit){
@@ -65,11 +68,13 @@ const dressing=wardrobe($('#wardrobe'),(slot,wearing,opening,quiet)=>{
   const delta=Math.atan2(Math.sin(yaw-angle),Math.cos(yaw-angle));
   if(Math.abs(delta)>.65||opening||pitch>.7||camera.zoom>1.5){
     target=angle+delta;
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches)angle=group.rotation.y=target;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches)angle=target;
     pitch=.14;
     detail();
   }
 });
+// Resting orientation is fixed in the salon. Only the entrance animation
+// rotates the model inside this group. Grooming views orbit the entire set.
 const group=new T.Group();scene.add(group);
 function shadow(y,w,d,alpha){
   const img=document.createElement('canvas');img.width=img.height=256;
@@ -81,9 +86,9 @@ function shadow(y,w,d,alpha){
 }
 const floorY=-.257;
 let dirty=true;
-const room=studio(scene,renderer,floorY);
+const room=studio(scene,renderer,floorY,()=>{dirty=true});
 shadow(.014,2.15,2.15,.68);
-// A small occlusion decal follows the actual footprint as the pet turns.
+// Match the contact shadow to the footprint in the stationary basin.
 function contactShadow(positions){
   const mask=document.createElement('canvas');
   mask.width=mask.height=256;
@@ -109,15 +114,17 @@ let pitch=homePitch,centerY=.8,span=4,pixels=170,power=0,bladeWidth=1;
 let panX=0,panY=0;
 function homeView(){
   const view=photoPets[pet.kind];
-  target=angle=group.rotation.y=view?.yaw??0;
+  target=angle=view?.yaw??0;
   pitch=view?.pitch??homePitch;
   detail();
 }
 function aimCamera(){
-  const y=centerY+panY*Math.cos(pitch),z=-panY*Math.sin(pitch);
-  camera.position.set(panX,y+distance*Math.sin(pitch),z+distance*Math.cos(pitch));
-  room.fit(span,camera.aspect);
-  camera.lookAt(panX,y,z);camera.updateMatrixWorld();dirty=true;
+  // Pan in camera space so a sideways drag still follows the pointer
+  // behind the pet. The arm stays the same length at every elevation.
+  camera.rotation.set(-pitch,group.rotation.y-angle,0,'YXZ');
+  camera.position.set(panX,panY,distance).applyQuaternion(camera.quaternion);
+  camera.position.y+=centerY;
+  camera.updateMatrixWorld();dirty=true;
 }
 function detail(){
   panX=panY=0;
@@ -146,7 +153,10 @@ function frameBudget(ms){
   // slowdown during a switch must not leave the rest of the visit soft.
   fastWindows=slowFrames<=1?fastWindows+1:0;
   let next=pixelScale;
+  // A 60 Hz display already drops to about 46 fps with eight missed
+  // refreshes per window. Take a smaller first step for that case.
   if(slowFrames>=15)next=Math.max(.72,pixelScale*.86);
+  else if(slowFrames>=8&&pixelScale>.85)next=Math.max(.85,pixelScale*.92);
   else if(fastWindows>=4)next=Math.min(1,pixelScale+.08);
   if(next!==pixelScale){
     pixelScale=next;limited=next<1;fastWindows=0;
@@ -175,8 +185,9 @@ function resize(){
     if(w<=570)bottom=h<=580?224:h<740?248:232;
     else bottom=w<=760?212:228;
   }
+  if(!landscape&&w<=570)bottom+=24;
   bottom+=bottomPad;
-  span=Math.max(3.02*h/Math.max(landscape?136:200,h-top-bottom),(small?2.86:3.54)*h/w);
+  span=Math.max(3.02*h/Math.max(landscape?136:200,h-top-bottom),(small?3.23:3.54)*h/w);
   centerY=.726+(top-bottom)*.5*span/h;
   camera.aspect=w/h;
   pixels=h*camera.zoom/span;
@@ -260,31 +271,14 @@ function profile(){
   fillTrack(tiltInput);fillTrack(dirInput);
   const tilt=tiltInput.valueAsNumber,height=guardHeights[markLevel(guardInput,lengths)];
   bladeWidth=bladeScales[markLevel(widthInput,scissors?blades:widths)];
-  roll=tilt*rad;guard=.0019*height;direction=dirInput.value*rad;
+  roll=tilt*rad;guard=maxGuard/100*height;direction=dirInput.value*rad;
   $('#tilt output').value=(tilt>0?'+':'')+tilt+'°';
   $('#direction output').value=dirInput.value+'°';
   $('#guard span').textContent=t(scissors?'刃长':'刀宽');
   widthInput.setAttribute('aria-label',t(scissors?'剪刀刃长':'刀头宽度'));
-  for(const name of ['#section','#tilt','#length','#powers'])$(name).toggleAttribute('hidden',scissors);
-  for(const name of ['#shear-section','#direction','#flip'])$(name).toggleAttribute('hidden',!scissors);
+  for(const name of ['#tilt','#length','#powers'])$(name).toggleAttribute('hidden',scissors);
+  for(const name of ['#direction','#flip'])$(name).toggleAttribute('hidden',!scissors);
   cutterButtons.forEach((b,i)=>b.setAttribute('aria-pressed',i===Number(scissors)));
-  $('#axis-line').setAttribute('transform','rotate('+dirInput.value+' 72 36)');
-  const reach=18*bladeWidth;
-  $('#axis-line path').setAttribute('d','M'+(72-reach)+' 36H'+(72+reach));
-  $('#axis-line circle').setAttribute('cx',72+reach);
-  const half=36*bladeWidth*Math.cos(roll);
-  const slope=Math.tan(roll)*.68;
-  const h=57-height*.257-Math.abs(slope)*half;
-  const cut=x=>Math.max(6,h-slope*(x-72));
-  const x0=72-half,x1=72+half;
-  $('#edge').setAttribute('d','M'+x0+' '+cut(x0)+'L'+x1+' '+cut(x1));
-  $('#toe').setAttribute('cx',tilt<0?x1:x0);$('#toe').setAttribute('cy',57-height*.257);
-  let fibres='';
-  for(let x=13;x<=132;x+=4){
-    const tip=x<x0||x>x1?12+Math.sin(x)*4:cut(x)+2;
-    fibres+='M'+x+' 62Q'+(x-2)+' '+(tip+5)+' '+x+' '+tip;
-  }
-  $('#strands').setAttribute('d',fibres);
   if(hover&&tool===3)showBlade(hover.x,hover.y);
   if(tool===3&&drag?.prev&&!drag.rotate)showBlade(drag.prev.x,drag.prev.y,drag.ux,drag.uy);
   dirty=true;
@@ -294,7 +288,7 @@ function projectedBlade(x,y){
 }
 function showBlade(x,y,ux=0,uy=-1){
   const surface=scissors?pet.coat.shearPose(x,y,direction,camera):null;
-  instrumentsView.aim({x,y,ux,uy,scissors,angle:direction,roll,radius:guideRadius(),surface});
+  instrumentsView.aim({x,y,ux,uy,scissors,angle:direction,roll,width:bladeWidth,height:guard/maxGuard,radius:guideRadius(),surface});
   dirty=true;
 }
 function hideBlade(){
@@ -330,7 +324,7 @@ cutterButtons.forEach((button,i)=>button.onclick=()=>{
   if(!ready||scissors===!!i)return;
   finish();advanceBlade(0,true);hideBlade();pet.coat.select(3);
   scissors=!!i;profile();
-  const small=innerWidth<=760;
+  const small=coarse.matches||innerWidth<=760;
   info(scissors?(small?'按住瞄准，松开下剪':'点击下剪 · Q / E 调角度'):(small?'倾斜刀头修渐层':'Q / E 调倾角 · 留长限制剪深'));
 });
 // Keep the focus under the mouse at its actual depth for each wheel gesture.
@@ -473,19 +467,25 @@ async function selectPet(i){
       if(pet)scene.remove(pet.clippings.group);
       pet=current;group.add(pet.model,pet.shadow);
       scene.add(pet.clippings.group);
-      homeView();
+      // Breed-specific resting poses must not steer the room on a swap.
+      const orbitYaw=group.rotation.y-angle;
+      group.rotation.y=photoPets[pet.kind].yaw;
+      if(previous){
+        target=angle=group.rotation.y-orbitYaw;
+        aimCamera();
+      }else homeView();
     }
     clearTimeout(hintId);
     ready=true;selectTool(tool);
     if(previous&&previous!==pet){
       // Start and land on the requested fitting side. Do not run the
       // wardrobe camera turn and the entrance in opposite directions.
-      angle=group.rotation.y=target;
+      angle=target;aimCamera();
       arrival.start(pet);
     }
     if(!introShown){
       introShown=true;
-      info(tool===6?'拖动结饰调整位置 · 拖空白处转身':tool===5?'按住喷雾，停留越久毛越长':tool===4?'先染毛尖，剪短后露出底色':(coarse.matches||innerWidth<=900)?'拖空白处转身 · 双指缩放和移动':'拖空白处转身 · 滚轮缩放 · Q / E 调角度');
+      info(tool===6?'拖动结饰调整位置 · 拖空白处转视角':tool===5?'按住喷雾，停留越久毛越长':tool===4?'先染毛尖，剪短后露出底色':(coarse.matches||innerWidth<=900)?'拖空白处转视角 · 双指缩放和移动':'拖空白处转视角 · 滚轮缩放 · Q / E 调角度');
     }
   }catch(e){
     if(request.signal.aborted)return;
@@ -562,7 +562,7 @@ $('#photo').onclick=()=>{
   settleArrival();
   advanceBlade(0,true);hideBlade();
   pet.coat.renderCoat(angle,pitch,camera.zoom,false);
-  room.shadows(pet,angle);room.focus(camera);
+  room.shadows(pet,arrival.active);room.focus(camera);
   renderer.render(scene,camera);
   const label=pet.name,filename=t(label)+'-'+Date.now()+'.png';
   canvas.toBlob(blob=>{
@@ -1107,9 +1107,10 @@ renderer.setAnimationLoop(ms=>{
   const growing=flexing=pet?.coat.animate(dt);
   if(!dirty&&!pet?.clippings.moving&&!drag&&!growing&&!water.active&&angle===target)return;
   dirty=false;
+  const previousAngle=angle;
   if(Math.abs(target-angle)<.0002)angle=target;
   if(!passes.length&&!(tool===3&&drag&&!drag.rotate))angle+=(target-angle)*(1-Math.exp(-dt*19));
-  group.rotation.y=angle;
+  if(previousAngle!==angle)aimCamera();
   if(pet){
     const remaining=pet.clippings.remaining;
     if(tool===1&&drag?.jet&&!drag.rotate&&remaining){
@@ -1120,10 +1121,11 @@ renderer.setAnimationLoop(ms=>{
       stroke({clientX:drag.prev.x,clientY:drag.prev.y});
     }
   }
-  water.animate(t,dt,pet?.water,angle,pitch);
+  water.animate(t,dt,pet?.water,group.rotation.y);
   renderCoat();
-  room.shadows(pet,angle);
+  room.shadows(pet,arrival.active);
   room.focus(camera);
+  if(tool===3)preview(renderer,scissors,bladeWidth,roll,guard,direction);
   renderer.render(scene,camera);
   if(instrumentsView.visible){
     instrumentsView.draw(renderer,ms,!!drag&&!drag.rotate,camera,pet.coat);

@@ -168,7 +168,7 @@ export function createClippings(mesh,kind,rgb){
   // texel near a UV seam used to give an entire white lock a dark streak.
   const tintSum=new T.Color(0,0,0),lastSpot=new T.Vector3(),axis=new T.Vector3();
   let mass=0,curves,burst=0,cutGap=0;
-  function release(root,length,tip,index,stroke){
+  function release(root,length,tip,index,stroke,fragments){
     if(pieces.length>=capacity)return;
     const tint=tintSum.clone().multiplyScalar(1/mass);
     if(kind==='snow'){
@@ -198,7 +198,7 @@ export function createClippings(mesh,kind,rgb){
         tint.lerp(sample,strength);
       }
     }
-    const size=(.79+.32*random())*(.53+.49*Math.sqrt(length))*(1-.31*depth)*scale;
+    const size=(.79+.32*random())*(.53+.49*Math.sqrt(length))*(1-.31*depth)*scale/Math.pow(fragments,.115);
     const span=clamp(.68+root.distanceTo(tip)*1.65,.68,1.18);
     const phase=random()*6.28;
     // Within one input frame the teeth separate each successive lock a
@@ -211,7 +211,7 @@ export function createClippings(mesh,kind,rgb){
       tilt,depth:.60+random()*.56,age:-delay,rest:false,wash:0,base:0,slot:-1});
     moving=true;issued++;
   }
-  function cut(root,index,ratio,length,tip,stroke){
+  function cut(root,index,ratio,length,tip,stroke,fragments=1){
     if(!ratio||pieces.length>=capacity)return;
     // The first fine pass gets a small visible lock sooner. Only newly
     // severed material can trigger emission, never pressing in place.
@@ -236,9 +236,9 @@ export function createClippings(mesh,kind,rgb){
     mass+=ratio;
     lastSpot.copy(root);
     // Removed length, not time with the button held, determines the mass.
-    credit+=ratio*250*(1+1.5*(curves?.face?.[index]||0));
+    credit+=ratio*250*fragments*(1+1.5*(curves?.face?.[index]||0));
     if(credit>=1){
-      while(credit>=1){credit--;release(root,length,tip,index,stroke)}
+      while(credit>=1){credit--;release(root,length,tip,index,stroke,fragments)}
       mass=0;
     }
   }

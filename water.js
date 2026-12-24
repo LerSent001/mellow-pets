@@ -245,18 +245,13 @@ export function createWater(scene){
       for(const b of store)b.life=0;
       drops.count=0;spray.visible=false;
     },
-    animate(time,dt,wet,angle,pitch){
+    animate(time,dt,wet,petYaw){
       if(wet&&!filling){
         pool.kick(-.81,.52,.013);
         pool.kick(.74,-.42,.011);
-      }else if(wet&&Math.abs(angle-turn)>.004){
-        // Water displaced by the paws as the animal turns in the bath.
-        const strength=Math.min(.005,Math.abs(angle-turn)*.05);
-        pool.kick(.59*Math.sin(angle+.42),.59*Math.cos(angle+.42),strength);
-        pool.kick(.59*Math.sin(angle-.42),.59*Math.cos(angle-.42),-strength);
       }
       filling=wet;
-      turn=angle;
+      turn=petYaw;
 
       uniforms.clock.value=time;
       if(spray.visible){

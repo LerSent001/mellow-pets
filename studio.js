@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {dressingRoom} from './salon.js?v=clay1';
+import {dressingRoom} from './salon.js?v=orbit1';
+import {riviera} from './riviera.js?v=comb1';
 import {surfaceMap} from './surface.js?v=clay1';
 
 function finish(kind,map){
@@ -37,7 +38,11 @@ function finish(kind,map){
       if(p.y<.03&&p.z> -1.8){
         ao*=.71+.29*smoothstep(-.26,-.125,p.y);
       }
-      float glow=room*exp(-1.2*length(p.xy-vec2(2.45,1.95)));
+      float glow=room*.54*exp(-1.2*length(p.xy-vec2(2.65,1.95)));
+      if(p.z< -2.64 && p.x>1.2){
+        float stripGlow=exp(-7.*abs(p.y-.844))+exp(-7.*abs(p.y-1.788));
+        glow+=.67*stripGlow*(1.-smoothstep(-2.99,-2.64,p.z))*smoothstep(1.56,1.91,p.x)*(1.-smoothstep(3.7,4.05,p.x));
+      }
       hue+=glow*vec3(1.,.64,.33);
       vec3 r=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
       float rim=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
@@ -45,11 +50,7 @@ function finish(kind,map){
       panes*=.24+.76*smoothstep(.01,.05,abs(r.x+.51))*smoothstep(.01,.06,abs(r.y-.34));
       ${kind==='stone'?`
         vec2 uv=p.xz;
-        ao=1.-.37*smoothstep(.5,3.7,p.z);
-        ao*=.19+.81*smoothstep(1.,1.53,length(uv));
-        ao*=.44+.56*smoothstep(.0,.19,length(max(abs(uv-vec2(-2.08,-.35))-vec2(.54,.26),vec2(0.))));
-        ao*=.49+.51*smoothstep(.0,.2,length(max(abs(uv-vec2(2.15,-.24))-vec2(.48,.3),vec2(0.))));
-        ao*=.76+.24*smoothstep(-2.,-.85,p.z);
+        ao=.53+.47*smoothstep(1.055,1.32,length(uv));
         // Honed limestone with sediment bands, thin calcite veins and pores.
         vec3 mineral=texture2D(salonMap,uv*vec2(.38,.67)).rgb;
         vec3 sand=texture2D(salonMap,uv*vec2(.93,1.63)).rgb;
@@ -114,11 +115,12 @@ function finish(kind,map){
   return m;
 }
 
-export function studio(scene,renderer,floorY){
+export function studio(scene,renderer,floorY,redraw){
   const map=surfaceMap();
   const materials={light:new T.MeshBasicMaterial({vertexColors:true})};
   for(const k of ['stone','oak','linen','glaze','brass','matte'])materials[k]=finish(k,map);
-  const room=dressingRoom(scene,materials,floorY);
+  dressingRoom(scene,materials,floorY);
+  const room=riviera(scene,renderer,redraw);
   const sky=new T.HemisphereLight(0xfffbf5,0xf6c9ce,1.64);
   const sunlight=new T.DirectionalLight(0xffebcb,2.42);
   sunlight.position.set(-5,6,2.1);
@@ -127,83 +129,24 @@ export function studio(scene,renderer,floorY){
   scene.add(sunlight,sky,fill);
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
-  renderer.shadowMap.autoUpdate=false;
+  renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   sunlight.castShadow=true;
   const shadow=sunlight.shadow;
-  // Match shadow coverage to the small foreground instead of wasting
-  // texels on the second scene, which has its own cached shadow.
+  // Only the pet and foreground need dynamic shadow coverage.
   const phone=matchMedia('(pointer: coarse)').matches;
   const size=phone?768:1024;
   shadow.mapSize.set(size,size);
-  Object.assign(shadow.camera,{left:-5.65,right:4.65,top:5.1,bottom:-3.6,near:.2,far:16});
+  Object.assign(shadow.camera,{left:-3.15,right:3.15,top:3.23,bottom:-2.44,near:.2,far:16});
   shadow.camera.updateProjectionMatrix();
   shadow.radius=3.7;shadow.bias=-.00036;shadow.normalBias=.012;
-  // The salon is a second, real 3D scene rendered by the same perspective
-  // camera. Cache its softer focus between camera changes. Brushing only
-  // requires a fresh draw of the foreground, pet and bath.
-  const interior=new T.Scene();
-  interior.background=new T.Color(0x87bdb6);
-  const backKey=sunlight.clone();
-  const rearSize=phone?512:768;
-  backKey.shadow.mapSize.set(rearSize,rearSize);
-  Object.assign(shadow.camera,{left:-3.15,right:3.15,top:3.23,bottom:-2.44});
-  shadow.camera.updateProjectionMatrix();
-  interior.add(room,backKey,sky.clone(),fill.clone());
-  const far=new T.WebGLRenderTarget(2,2);
-  const soft=new T.WebGLRenderTarget(2,2,{depthBuffer:false});
-  const lens=new T.Scene(),quadCamera=new T.OrthographicCamera(-1,1,1,-1,0,2);
-  const pixel=new T.Vector2();
-  lens.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms:{image:{value:far.texture},pixel:{value:pixel}},
-    vertexShader:`varying vec2 at;
-      void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-    fragmentShader:`uniform sampler2D image;
-      uniform vec2 pixel;
-      varying vec2 at;
-      void main(){
-        vec3 c=vec3(0.);
-        for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-          vec2 offset=vec2(float(i),float(j));
-          c+=texture2D(image,at+offset*pixel).rgb*(i==0?.5:.25)*(j==0?.5:.25);
-        }
-        float edge=smoothstep(.29,.76,length(at-vec2(.48,.54)));
-        c=mix(c,vec3(.41,.31,.20),.037);
-        c*=mix(vec3(.82,.83,.87),vec3(.52,.53,.62),edge);
-        c+=vec3(.105,.068,.038)*exp(-7.*length(at-vec2(.26,.76)));
-        gl_FragColor=vec4(c,1.);
-      }`
-  })));
-  scene.background=soft.texture;
-  const view=new T.Matrix4(),projection=new T.Matrix4();
-  let lastTurn=NaN,lastPet,wallScale=0;
-  function focus(camera){
-    const ratio=Math.min(.86,(phone?884:1344)/Math.max(innerWidth,innerHeight));
-    const w=Math.max(2,Math.round(innerWidth*ratio)),h=Math.max(2,Math.round(innerHeight*ratio));
-    if(view.equals(camera.matrixWorld)&&projection.equals(camera.projectionMatrix)&&
-       w===far.width&&h===far.height&&wallScale===room.scale.x)return;
-    view.copy(camera.matrixWorld);projection.copy(camera.projectionMatrix);
-    far.setSize(w,h);soft.setSize(w,h);pixel.set(1.14/w,1.14/h);
-    const pending=renderer.shadowMap.needsUpdate;
-    renderer.shadowMap.needsUpdate=wallScale!==room.scale.x;
-    wallScale=room.scale.x;
-    renderer.setRenderTarget(far);
-    renderer.render(interior,camera);
-    renderer.setRenderTarget(soft);renderer.render(lens,quadCamera);
-    renderer.setRenderTarget(null);
-    renderer.shadowMap.needsUpdate=pending;
-  }
+  let lastPet=null,wasMoving=false;
   return {
-    focus,
-    invalidate(){wallScale=0;lastTurn=NaN},
-    fit(span,aspect){
-      const field=span*aspect;
-      const width=T.MathUtils.clamp(field/5.33,.84,1.12);
-      if(room.scale.x!==width){room.scale.x=width;renderer.shadowMap.needsUpdate=true}
-    },
-    shadows(pet,turn){
-      if(pet!==lastPet||Math.abs(turn-lastTurn)>.022||!Number.isFinite(lastTurn)){
-        lastPet=pet;lastTurn=turn;renderer.shadowMap.needsUpdate=true;
-      }
+    focus:room.focus,
+    invalidate(){room.invalidate();lastPet=null},
+    shadows(pet,moving){
+      // The light, basin and resting pet do not move with the camera.
+      if(pet!==lastPet||moving||wasMoving)renderer.shadowMap.needsUpdate=true;
+      lastPet=pet;wasMoving=moving;
     }
   };
 }

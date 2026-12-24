@@ -21,7 +21,7 @@ test('tools clear legs, backs, ears and tails at shallow and overhead angles',as
       'spray.position.copy(point);spray.updateMatrixWorld(true);window.verify(hub,camera,coat);');
     await inject('game','pet=current;',`pet=current;
       window.probe=(yaw,tilt,zoom)=>{
-        pitch=tilt;target=angle=group.rotation.y=yaw;
+        pitch=tilt;target=angle=yaw;
         panY=(pet.kind==='lop'?.67:.92)-centerY;
         setZoom(zoom);pet.coat.prepare(camera);
         const positions=[],v=new T.Vector3(),instance=new T.Matrix4();
@@ -48,10 +48,13 @@ test('tools clear legs, backs, ears and tails at shallow and overhead angles',as
         for(let x=230;x<680;x+=63)for(let y=226;y<604;y+=78){
           if(!Number.isFinite(pet.coat.skinAt(x,y)))continue;
           positions.push([x,y]);
-          for(const mode of ['tilt','snip','brush']){
+          for(const mode of ['tilt','long','narrow','snip','brush']){
             const sc=mode==='snip',a=(x+y)*.045;
             instrumentsView.aim({x,y,angle:a,ux:Math.sin(a),uy:Math.cos(a),brush:mode==='brush',
-              scissors:sc,roll:.8,radius:mode==='brush'?50:sc?pixels*.34:pixels*.215,
+              scissors:sc,roll:mode==='narrow'?-.87:.8,
+              width:mode==='narrow'?.35:mode==='long'?1.6:1,
+              height:mode==='long'||mode==='narrow'?1:0,
+              radius:mode==='brush'?50:sc?pixels*.34:pixels*(mode==='narrow'?.04725:.216),
               surface:pet.coat.shearPose(x,y,a,camera)});
             instrumentsView.draw(renderer,0,true,camera,pet.coat);
           }
