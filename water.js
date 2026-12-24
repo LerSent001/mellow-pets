@@ -29,11 +29,12 @@ function shower(uniforms){
   // Increasing spacing between samples accelerates the glints along the arc.
   const jets=strips(13,18,uniforms,`
     uniform float clock;
+    uniform vec3 source;
     varying vec3 st;
     void main(){
       float i=position.z,t=position.y;
       float a=i*2.39996,r=sqrt(i/12.);
-      vec3 source=vec3(.20,.39,.09);
+
       vec3 side=normalize(vec3(source.y,-source.x,0.));
       vec3 up=normalize(cross(side,source));
       vec3 radial=r*(cos(a)*side+sin(a)*up);
@@ -122,18 +123,64 @@ function fitting(){
   part(new T.CylinderGeometry(.034,.034,.04,16),rim,.26,.036,0).rotation.z=Math.PI*.55;
   part(new T.CylinderGeometry(.053,.053,.01,20),rim,0,.11,0);
   part(new T.SphereGeometry(.045,16,8),mint,0,.109,0).scale.y=.34;
-  hub.position.set(.20,.39,.09);
-  hub.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(.20,.31,.09).normalize());
+
   return hub;
 }
 
 // Keep a bounded set of independent drops in world space. A moving nozzle
 // never carries previously emitted water along with it.
 export function createWater(scene){
-  const uniforms={clock:{value:0},level:{value:0}};
+  const source=new T.Vector3(.20,.34,.32);
+  const uniforms={clock:{value:0},level:{value:0},source:{value:source}};
   const pool=basin(scene,uniforms),spray=shower(uniforms);
-  spray.add(fitting());
-  scene.add(spray);
+  const hub=fitting(),axis=new T.Vector3(),side=new T.Vector3(),back=new T.Vector3();
+  const basis=new T.Matrix4(),eye=new T.Vector3();
+  // Bake local nozzle and handle vertices once. The depth pass below
+  // checks the actual metal rim even when it overhangs a paw or ear.
+  const hull=[];
+  for(const piece of hub.children){
+    piece.updateMatrix();
+    const vertices=piece.geometry.attributes.position;
+    for(let i=0;i<vertices.count;i++)hull.push(new T.Vector3().fromBufferAttribute(vertices,i).applyMatrix4(piece.matrix));
+  }
+  const vertex=new T.Vector3();
+  spray.add(hub);
+  function placeShower(point,camera){
+    // Work in view space, including overhead views. Raise the rigid head
+    // and the start of every jet together when the handle crosses a ridge.
+    spray.quaternion.copy(camera.quaternion);
+    eye.copy(point).applyMatrix4(camera.matrixWorldInverse);
+    const lens=innerHeight*.5*camera.projectionMatrix.elements[5];
+    const depth=-eye.z;
+    // Probe along the spray cone before solving the solid head.
+    let lift=.32;
+    for(let k=1;k<=8;k++){
+      const t=k/8,scale=lens/(depth-t*lift);
+      const u=innerWidth*.5+(eye.x+source.x*t)*scale;
+      const v=innerHeight*.5-(eye.y+source.y*t)*scale;
+      for(let j=-1;j<=1;j++){
+        const d=coat.skinAt(u+j*scale*.065,v+j*scale*.038);
+        lift=Math.max(lift,(depth-d+.045)/t);
+      }
+    }
+    for(let pass=0;pass<5;pass++){
+      source.z=Math.min(2.4,lift);
+      hub.position.copy(source);
+      axis.copy(source);axis.y-=.084;axis.normalize();
+      side.set(axis.y,-axis.x,0).normalize();
+      back.crossVectors(side,axis);
+      hub.quaternion.setFromRotationMatrix(basis.makeBasis(side,axis,back));
+      if(pass===4||lift>=2.4)break;
+      for(const point of hull){
+        vertex.copy(point).applyMatrix4(basis);
+        const scale=lens/(depth-source.z-vertex.z);
+        const u=innerWidth*.5+(eye.x+source.x+vertex.x)*scale;
+        const v=innerHeight*.5-(eye.y+source.y+vertex.y)*scale;
+        lift=Math.max(lift,depth-coat.skinAt(u,v)-vertex.z+.04);
+      }
+      if(lift===source.z)break;
+    }
+  }
   const limit=180;
   const drops=new T.InstancedMesh(new T.SphereGeometry(1,7,5),new T.ShaderMaterial({
     transparent:true,depthWrite:false,
@@ -180,11 +227,12 @@ export function createWater(scene){
   }
   return {
     get active(){return pool.active||spray.visible||drops.count>0},
-    aim(point,onPet,soap){
+    aim(point,onPet,soap,camera){
       if(!point){spray.visible=false;return}
       const moved=!spray.visible||point.distanceToSquared(spray.position)>.026;
       body=onPet;
       if(soap)soapy=.18;
+      placeShower(point,camera);
       spray.position.copy(point);spray.visible=true;
       if(moved&&next<.02)next=0;
     },
@@ -209,8 +257,7 @@ export function createWater(scene){
       }
       filling=wet;
       turn=angle;
-      // Keep the handle accessible when looking down from above.
-      spray.rotation.x=-Math.max(0,pitch-.52)*.72;
+
       uniforms.clock.value=time;
       if(spray.visible){
         next-=dt;

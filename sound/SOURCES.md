@@ -1,3 +1,9 @@
+# 护理时的动物声
+
+- **purr.wav** 使用 Sound 生成的两段猫声，保留一声清晰的喵叫，叠入经过均衡、限峰和呼吸间隙淡化的呼噜声。仅循环 1.90 秒之后的部分，7 秒内重新接触会跳过喵叫。
+- **puppy.wav** 使用 Sound 生成的幼犬叫声，剪为两段各 1.10 秒的短叫，分别调节音量和首尾淡化。轮流播放，间隔至少 5 秒。
+- 两段均为 32 kHz 单声道。垂耳兔没有动物声，工具音保留。
+
 # 轻提示音
 
 - **laowu.wav** 取自哔哩哔哩视频 [老吴？（迟疑）老吴？！（不可置信）](https://www.bilibili.com/video/BV1sZ3v66ETa/) 的 3.856 至 4.450 秒。按猫叫的基频和谐波削弱配乐，首尾淡化，保留原音高，转为 24 kHz 单声道。用于布偶猫和金渐层的轻触提示，未确认再分发许可。
@@ -20,3 +26,7 @@
 
 - **snip.wav** 选自 Breviceps 的 [Scissors / cutting / hair cutting](https://freesound.org/people/Breviceps/sounds/445965/)（[HQ](https://cdn.freesound.org/previews/445/445965_9159316-hq.mp3)）。以 0.256、0.653、0.992 秒的闭合声为基准，分别保留前 60 毫秒和后 130 毫秒，高通、淡入淡出后依次轮换播放。
 - **clipper.wav** 选自 mickdow 的 [Hair Clippers wav](https://freesound.org/people/mickdow/sounds/592226/)（[HQ](https://cdn.freesound.org/previews/592/592226_2636846-hq.mp3)）。取第 2 至约第 4 秒，带通滤波，按波形匹配循环点并交叉淡化。工具按下、接触毛发和松开时分别调节转速和增益。
+
+## 背景音乐
+
+**afternoon.mp3** · 《午后小爪》，为本游戏使用 OpenAI Sound 生成的 48 秒原创器乐循环。首尾做了毫秒级淡化，转为 32 kHz 单声道。播放时随推剪和直剪降低音量。

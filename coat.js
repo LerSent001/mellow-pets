@@ -1,14 +1,13 @@
-import {photoPets} from './photo-pets.js?v=salon6';
+import {photoPets} from './photo-pets.js?v=clay1';
 import {dyeKit,dyeStride} from './dye.js?v=salon6';
 import {skinDepth} from './cut-depth.js?v=salon6';
 import {fiberAtlas,shortCoat} from './fibers.js?v=salon6';
-import {petRig,skinSource,whiskers} from './rig.js?v=salon6';
-import {eyes,eyeShader} from './gaze.js?v=salon6';
+import {petRig,skinSource,whiskers} from './rig.js?v=clay1';
+import {eyes,eyeShader} from './gaze.js?v=clay1';
 import {lather} from './lather.js?v=salon6';
-import {ribbons} from './ribbons.js?v=salon6';
-import {faceGroom} from './face.js?v=salon6';
-import {stub,cutLimit} from './guides.js?v=salon6';
-import {petGroom} from './groom.js?v=salon6';
+import {ribbons} from './ribbons.js?v=clay1';
+import {stub} from './guides.js?v=clay1';
+import {petGroom} from './groom.js?v=clay1';
 import * as T from './vendor/three.module.min.js';
 
 const deform=`uniform vec2 mood;
@@ -29,6 +28,18 @@ uniform vec4 pressure;
 // Apply the same correction to the clipped undercoat and to every lock.
 const photoTint=`
 vec3 naturalTint(vec3 c,vec3 p){
+  #ifdef CAT
+    // The multiview albedo contains a blue-black streak across several UV
+    // islands on the inner tail. Blend across it in bind space before dyeing.
+    if(p.z<-.42 && p.z>-.58 && abs(p.x)<.064 && abs(p.y-1.44)<.12){
+      float core=1.-smoothstep(.029,.064,abs(p.x));
+      core*=1.-smoothstep(.074,.12,abs(p.y-1.44));
+      core*=1.-smoothstep(.045,.08,abs(p.z+.50));
+      // Linear RGB of the warm coat sampled on either side at two heights.
+      vec3 fur=mix(vec3(.66,.54,.46),vec3(.516,.42,.358),smoothstep(1.34,1.425,p.y));
+      c=mix(c,fur,core);
+    }
+  #endif
   #ifdef SNOW
     float facial=smoothstep(.46,.72,p.z)*smoothstep(.89,1.05,p.y)*(1.-smoothstep(.22,.37,abs(p.x)));
     float mask=(1.-facial)*smoothstep(.05,.21,c.r);
@@ -54,6 +65,8 @@ attribute vec4 pigment;
 varying vec4 undercoat;
 #endif
 #ifdef PILE
+uniform vec4 clips[3];
+uniform bool pinned;
 uniform vec4 sockets[2];
 uniform float frameHeight;
 uniform float flyaways;
@@ -160,6 +173,17 @@ void main(){
     }
     if(dot(tangent,tangent)>.000001)axis=mix(axis,normalize(tangent)*length(axis),max(max(contact,care.w),smoothstep(.01,.095,length(p3.xyz-origin-lead-bend))*(1.-napAmount)));
     vec3 width=normalize(cross(normalMatrix*axis,vec3(.001,.002,1.)));
+    // Local compression and warm contact shading underneath each clasp.
+    float fastening=0.;
+    if(pinned){
+      for(int i=0;i<3;i++){
+        vec4 pin=clips[i];
+        vec3 q=p-pin.xyz;
+        float r2=pin.w*pin.w;
+        fastening=max(fastening,1.-smoothstep(.24*r2,1.45*r2+.000001,dot(q,q)));
+      }
+      p=mix(p,origin,.29*fastening);
+    }
     vec4 rest=vec4(pose(p,origin),1.);
     if(posing){
       mat4 blend=skin();
@@ -254,6 +278,7 @@ void main(){
     col=mix(col,vec3(.76,.9,.95),groom.y*.39);
     col+=vec3(1.,.935,.87)*sheen*(.19+.51*bounce);
     col+=.013*groom.w*smoothstep(.28,.94,lit);
+    col*=1.-vec3(.29,.34,.39)*fastening;
     hairColor=max(vec3(0.),1.055*pow(max(col,vec3(0.)),vec3(.416667))-.055);
   #endif
 }`;
@@ -346,39 +371,9 @@ void main(){
   #endif
 }`;
 
-// Area-weighted trilinear normal field. Coherent directions across UV
-// seams keep the long coat in locks instead of following each GLB crease.
-function coatNormals(points,normal,weights){
-  const cells=new Map(),out=new Float32Array(points.length);
-  const v=new T.Vector3(),sum=new T.Vector3();
-  for(let pass=0;pass<2;pass++){
-    for(let i=0;i<weights.length;i++){
-      const j=i*3,x=points[j]*10+32,y=points[j+1]*10+32,z=points[j+2]*10+32;
-      v.fromBufferAttribute(normal,i);sum.set(0,0,0);
-      for(let b=0;b<8;b++){
-        const u=Math.floor(x)+(b&1),a=Math.floor(y)+((b>>1)&1),c=Math.floor(z)+(b>>2);
-        const factor=(1-Math.abs(x-u))*(1-Math.abs(y-a))*(1-Math.abs(z-c));
-        const key=u+a*128+c*16384;
-        let cell=cells.get(key);
-        if(!cell){cell=new T.Vector3();cells.set(key,cell)}
-        if(!pass)cell.addScaledVector(v,factor*weights[i]);
-        else sum.addScaledVector(cell,factor);
-      }
-      if(pass){
-        sum.normalize();
-        // A spike can have a face that points into the coat. Never
-        // replace the whole neighbourhood normal with that one face.
-        if(sum.lengthSq()<1e-8)sum.copy(v);
-        sum.lerp(v,.15*Math.max(0,v.dot(sum))).normalize().toArray(out,j);
-      }
-    }
-  }
-  return out;
-}
-
-export function groomable(mesh,kind,clippings,renderer){
+export function groomable(mesh,kind,clippings,renderer,guides){
   const g=mesh.geometry;
-  const {position,normal,uv}=g.attributes;
+  const {position,uv}=g.attributes;
   const count=position.count, points=position.array;
 
   const rig=petRig(mesh,kind);
@@ -388,7 +383,7 @@ export function groomable(mesh,kind,clippings,renderer){
 
   const ref=photoPets[kind];
   const tracking=eyes(kind,mesh,rig);
-  const uniforms={...rig.uniforms,fibres:{value:fiberAtlas()},nap:{value:shortCoat()},flyaways:{value:0},frameHeight:{value:renderer.domElement.height},...tracking.uniforms,pressure:{value:new T.Vector4(0,0,0,0)},mood:{value:new T.Vector2()},growth:{value:1},coat:{value:mesh.material.map},curls:{value:kind==='apricot'?1:0}};
+  const uniforms={...rig.uniforms,pinned:{value:false},clips:{value:Array.from({length:3},()=>new T.Vector4(0,0,0,0))},fibres:{value:fiberAtlas()},nap:{value:shortCoat()},flyaways:{value:0},frameHeight:{value:renderer.domElement.height},...tracking.uniforms,pressure:{value:new T.Vector4(0,0,0,0)},mood:{value:new T.Vector2()},growth:{value:1},coat:{value:mesh.material.map},curls:{value:kind==='apricot'?1:0}};
   whiskers(mesh,kind,uniforms,deform);
   const breed={[kind.toUpperCase()]:1};
   mesh.material=new T.ShaderMaterial({defines:breed,vertexShader:vertex,fragmentShader:fragment,uniforms});
@@ -407,90 +402,15 @@ export function groomable(mesh,kind,clippings,renderer){
   blades.setAttribute('position',new T.Float32BufferAttribute(leaf,3));
   blades.setIndex(index);
   blades.instanceCount=count;
-  const tufts=new Float32Array(count*2),lead=new Float32Array(count*3),bend=new Float32Array(count*3);
-  const weight=new Float32Array(count),limits=new Float32Array(count);
-  const v0=new T.Vector3(),v1=new T.Vector3(),v2=new T.Vector3();
-  // UV seams and curls have many more vertices than flat patches. Score by area.
-  const idx=g.index.array;
-  for(let j=0;j<idx.length;j+=3){
-    const a=idx[j],b=idx[j+1],c=idx[j+2];
-    v0.fromBufferAttribute(position,a);
-    v1.fromBufferAttribute(position,b).sub(v0);
-    v2.fromBufferAttribute(position,c).sub(v0);
-    const area=v1.cross(v2).length()/6;
-    weight[a]+=area;weight[b]+=area;weight[c]+=area;
-  }
-  const flow=coatNormals(points,normal,weight),facial=new Float32Array(count);
-  let eligible=0;
-  const smooth=T.MathUtils.smoothstep;
-  for(let i=0;i<count;i++){
-    const j=i*3,x=points[j],y=points[j+1],z=points[j+2];
-    const cat=kind==='cat', dog=kind==='snow';
-    const {mask,face}=faceGroom(kind,x,y,z);
-    facial[i]=face;
-    if(dog){
-      // Bridge the Pom's sculpted folds with a continuous field. The chest
-      // and raised tail blend into the torso before the coat bends down.
-      const skull=smooth(y,.93,1.46)*smooth(z,-.29,.36);
-      const plume=smooth(y,.83,1.33)*(1-smooth(z,-.64,-.12));
-      const middle=.79+skull*.55+plume*.49;
-      v1.set(x,(y-middle)*.83,(z-.396*skull+.628*plume)*(.44+.46*plume+.43*skull)).normalize();
-      const blend=(1-face)*smooth(y,.19,.52);
-      v2.fromArray(flow,j).lerp(v1,blend*.931).normalize().toArray(flow,j);
-    }
-    // Ignore inward normals on the sculpted tufts below the chin.
-    const bib=(1-smooth(Math.abs(x),.252,.41))*smooth(z,.35,.52)*smooth(y,.5,.8)*(1-smooth(y,1.20,1.38));
-    if(bib>0){
-      v1.set(x*.64,-.22,1).normalize();
-      v2.fromArray(flow,j).lerp(v1,bib*.94).normalize().toArray(flow,j);
-    }
-    const body=mask*smooth(y,.095,.53);
-    const head=smooth(y,1.04,1.52);
-    const paw=1-.43*(1-smooth(y,.3,.62))*(1-smooth(Math.abs(x),.26,.46))*smooth(z,.14,.38);
-    const outer=paw*(1-head*.43)*(dog?1.08:1)*(kind==='apricot'?1:1-.65*smooth(y,1.76,1.97));
-    const size=body*T.MathUtils.lerp(outer,cat?.29:dog?.32:.31,face);
-    const wave=Math.sin(x*21+y*11+Math.sin(z*15))*.63+Math.sin(y*18-z*19)*.37;
-    const random=(i*16807%65521)/65521;
-    const curl=kind==='apricot'?1:.63;
-    tufts[2*i]=wave*3.34+random*.94;
-    tufts[2*i+1]=size;
-    // Part the forehead outward. Lower strands sweep down the cheeks,
-    // leaving eyes, muzzle and whisker pads visible.
-    const brow=smooth(y,ref.eyes[0][1],ref.eyes[0][1]+.128);
-    const len=size*(.258+.051*random+.024*wave);
-    bend[j]=size*(.025*wave*curl-.022*Math.tanh(4*x)+face*.084*Math.tanh(12*x));
-    bend[j+1]=size*(-(cat?.135:dog?.11:.107)*(1-.69*smooth(y,1.4,2.))*(1-face*.77)+.013*wave+face*(brow*.066-.031));
-    bend[j+2]=size*(.014*Math.sin(x*19-y*12)-.045*Math.tanh(z*4));
-    const [cx,cy,cz]=ref.head;
-    const muzzle=smooth(z,cz+.018,cz+.206)*smooth(y,cy-.505,cy-.217)*(1-smooth(y,cy-.083,cy+.048));
-    if(muzzle>0){
-      v1.set(x-cx,(y-cy+.1)*.68,z-cz).normalize();
-      v0.fromArray(flow,j).lerp(v1,muzzle*.91).normalize().toArray(flow,j);
-    }
-    const ear=kind==='lop'?smooth(Math.abs(x),.36,.57)*smooth(z,.15,.38):smooth(y,cy+.168,cy+.37)*smooth(Math.abs(x-cx),.09,.28);
-    const length=ref.length*(1-.57*ear)*(1+.14*face);
-    v0.fromArray(flow,j);
-    v0.y-=.18*(1-face);
-    v0.z-=.16*(1-face);
-    v0.x+=.34*face*Math.tanh((x-cx)*9);
-    v0.normalize().multiplyScalar(len*length).toArray(lead,j);
-    bend[j]*=length*.48;bend[j+1]*=length*.44;bend[j+2]*=length*.49;
-    tufts[2*i+1]*=.84;
-    // Collapsed triangles on the former solid whiskers are not new roots.
-    if(weight[i]<.000003&&muzzle>.18)weight[i]=0;
-    if(body<.12||tufts[2*i+1]<.025||weight[i]<=0){
-      weight[i]=0;tufts[2*i+1]=0;
-    }
-    limits[i]=cutLimit(lead,bend,j,y,face,random);
-    eligible+=weight[i];
-  }
-
+  const {tufts,lead,bend,weight,limits,flow,facial,eligible}=guides;
+  const idx=g.index.array,v0=new T.Vector3();
+  const smooth=T.MathUtils.smoothstep,trimLength=ref.trimLength??ref.length;
   g.setAttribute('coatNormal',new T.BufferAttribute(flow,3));
   const dye=dyeKit(values,count,id=>batch.recolour(id));
   const pigment=new T.InterleavedBuffer(dye.ink,dyeStride).setUsage(T.DynamicDrawUsage);
   g.setAttribute('pigment',new T.InterleavedBufferAttribute(pigment,4,0,true));
   const batch=ribbons(blades,points,uv.array,flow,lead,bend,tufts,values,rig.binding,weight,limits,dye.ink);
-  const sculpt=petGroom(mesh,lead,bend,values,weight,clippings,kind,facial,flow,batch.mark,limits);
+  const sculpt=petGroom(mesh,lead,bend,values,weight,clippings,kind,facial,flow,batch.mark,limits,guides);
   clippings.bindGuides?.(sculpt.draw,facial,dye.ink);
   const touch=matchMedia('(pointer: coarse)');
   function renderCoat(angle,pitch,zoom=1,limited=false){
@@ -503,9 +423,8 @@ export function groomable(mesh,kind,clippings,renderer){
     const fine=sculpt.long&&(!limited||zoom>1.5);
     blades.setDrawRange(fine?36:0,(fine?36:18)*(flyaways>0?2:1));
     batch.orient(angle,pitch);
-    batch.upload(sculpt.draw);
+    batch.upload(sculpt.draw,rig.uniforms.posing.value);
   }
-  renderCoat(0);
   const hair=new T.Mesh(blades,new T.ShaderMaterial({transparent:true,forceSinglePass:true,depthWrite:false,
     defines:{PILE:1,...breed},vertexShader:vertex,fragmentShader:fragment,uniforms,side:T.DoubleSide}));
   // The transparent floor shadows and water must never be sorted on
@@ -520,9 +439,16 @@ export function groomable(mesh,kind,clippings,renderer){
     uniforms.pressure.value.w=0;
     bodyCare.needsUpdate=true;batch.all();suds.reset();
   }
-  let washing=false;
+  let washing=false,prepared=!ref.trimLength,firstTool=true;
+  const naturalScale=Math.fround(ref.length/trimLength);
   function select(tool){
     sculpt.settle();
+    if(!prepared&&(firstTool||tool===3)){
+      prepared=tool===3;
+      if(!firstTool||!prepared)sculpt.stockLength(firstTool?1:naturalScale,prepared?1:naturalScale);
+      activeTool=-1;
+    }
+    firstTool=false;
     const next=tool<2;
     if(next===washing)return;
     washing=next;
@@ -549,41 +475,49 @@ export function groomable(mesh,kind,clippings,renderer){
       if(!headRoot||headRoot.length<depthSize)headRoot=new Int32Array(depthSize);
       headRoot.fill(-1);
     }
-    const roots=tool<2?suds.surface:points,stride=3;
+    // Rasterize the closed body for every tool. Gaps in the irregular wash
+    // samples must never turn into openings onto the far side.
     const m=modelView.elements;
     for(let i=0;i<count;i++){
-      const j=i*3,k=i*stride,rx=roots[k],ry=roots[k+1],rz=roots[k+2];
+      const j=i*3,rx=points[j],ry=points[j+1],rz=points[j+2];
+      const d=-(m[2]*rx+m[6]*ry+m[10]*rz+m[14]);
+      projected[j]=width*.5+(m[0]*rx+m[4]*ry+m[8]*rz+m[12])*lens/d;
+      projected[j+1]=height*.5-(m[1]*rx+m[5]*ry+m[9]*rz+m[13])*lens/d;
+      projected[j+2]=d;
+    }
+    skin.project(projected,width,height,unit);
+    if(tool===3)return;
+    const roots=suds.surface;
+    for(let i=0;i<count;i++){
+      const j=i*3,rx=roots[j],ry=roots[j+1],rz=roots[j+2];
       const d=-(m[2]*rx+m[6]*ry+m[10]*rz+m[14]);
       const x=projected[j]=width*.5+(m[0]*rx+m[4]*ry+m[8]*rz+m[12])*lens/d;
       const y=projected[j+1]=height*.5-(m[1]*rx+m[5]*ry+m[9]*rz+m[13])*lens/d;
       projected[j+2]=d;
-      if(tool===3||x<0||y<0||x>=width||y>=height)continue;
+      if(x<0||y<0||x>=width||y>=height||d>skin.at(x,y)+.012)continue;
       const at=(1+Math.floor(y/cell))*gridW+1+Math.floor(x/cell);
       depth[at]=Math.min(depth[at],d);
-      if(tool<2){nextRoot[i]=headRoot[at];headRoot[at]=i}
+      nextRoot[i]=headRoot[at];headRoot[at]=i;
     }
-    if(tool===3)skin.project(projected,width,height,unit);
   }
   function depthAt(x,y){
     if(activeTool===3)return skin.at(x,y);
     if(x<0||y<0||x>=width||y>=height)return Infinity;
     const at=(1+Math.floor(y/cell))*gridW+1+Math.floor(x/cell);
-    return Math.min(depth[at],depth[at-1],depth[at+1],depth[at-gridW],depth[at+gridW]);
+    return Math.min(skin.at(x,y),depth[at],depth[at-1],depth[at+1],depth[at-gridW],depth[at+gridW]);
   }
   function clearance(x,y,d){
-    if(activeTool===3)return Math.min(.14,skin.at(x,y)+.044-d);
-    return Math.min(.14,depthAt(x,y)+.133-d);
+    return Math.min(.14,skin.at(x,y)+.012-d);
   }
   function visible(i){
-    const j=3*i;
-    if(projected[j]<0||projected[j]>=width||projected[j+1]<0||projected[j+1]>=height)return false;
-    if(activeTool===1){
-      // Water reaches around the sides of bubbles into the short recesses
-      // under a chin and between whiskers, while the far side stays soapy.
-      const at=(1+Math.floor(projected[j+1]/cell))*gridW+1+Math.floor(projected[j]/cell);
-      return projected[j+2]<=depth[at]+.292;
-    }
-    return clearance(projected[j],projected[j+1],projected[j+2])>=0;
+    const j=3*i,x=projected[j],y=projected[j+1],d=projected[j+2];
+    if(x<0||x>=width||y<0||y>=height||d>skin.at(x,y)+.012)return false;
+    return d<=depthAt(x,y)+(activeTool===1?.136:.094);
+  }
+  function toolDepth(x,y,camera){
+    project(camera,3);
+    const d=skin.at(x,y);
+    return Number.isFinite(d)?d:sculpt.fringeDepth(x,y,Math.max(4,unit*.035));
   }
   function onSurface(x,y,camera){
     project(camera,3);
@@ -663,6 +597,7 @@ export function groomable(mesh,kind,clippings,renderer){
       const px=ax+dx*step/steps,py=ay+dy*step/steps;
       let nearest=(unit*(tool===0?.23:.136))**2;
       best=-1;
+      const front=depthAt(px,py);
       const around=Math.ceil(Math.sqrt(nearest)/cell);
       const cx=Math.floor(px/cell)+1,cy=Math.floor(py/cell)+1;
       for(let row=Math.max(1,cy-around);row<=Math.min(cy+around,Math.ceil(height/cell));row++)
@@ -670,7 +605,7 @@ export function groomable(mesh,kind,clippings,renderer){
         for(let i=headRoot[row*gridW+col];i>=0;i=nextRoot[i]){
           const j=3*i;
           const d=(projected[j]-px)**2+(projected[j+1]-py)**2;
-          if(d<nearest&&projected[j+2]<depth[row*gridW+col]+.084){nearest=d;best=i}
+          if(d<nearest&&projected[j+2]<=front+.14&&visible(i)){nearest=d;best=i}
         }
       }
       if(best<0)continue;
@@ -715,25 +650,29 @@ export function groomable(mesh,kind,clippings,renderer){
   }
   function reset(){
     dye.reset();pigment.needsUpdate=true;batch.resetColour();
-    washing=false;values.fill(0);sculpt.reset();activeTool=-1;refresh();
+    prepared=!ref.trimLength;firstTool=true;washing=false;values.fill(0);sculpt.reset();activeTool=-1;refresh();
   }
   function save(){
     if(washing)suds.save();
     const paint=dye.save();
-    if(!washing&&!paint&&!sculpt.canUndo&&!values.some(Boolean))return null;
-    return {values,washing,paint,shape:sculpt.save()};
+    if(!washing&&!paint&&!sculpt.canUndo&&!values.some(Boolean)){
+      return ref.trimLength&&prepared?{prepared:true}:null;
+    }
+    return {values,washing,paint,prepared,shape:sculpt.save()};
   }
   function restore(state){
     if(!state)return;
+    if(!state.values){prepared=state.prepared;firstTool=false;return}
     values.set(state.values);
     sculpt.restore(state.shape);
+    prepared=state.prepared;firstTool=false;
     washing=state.washing;
     if(washing){
       suds.prepare(true);
       values.set(state.values);
     }
     dye.restore(state.paint);
-    pigment.needsUpdate=true;batch.resetColour();refresh();
+    pigment.needsUpdate=true;batch.resetColour(!!state.paint);refresh();
   }
   function dispose(){
     // The fibre and short-coat atlases are shared. Only release this pet's map.
@@ -746,7 +685,69 @@ export function groomable(mesh,kind,clippings,renderer){
       if(o.isInstancedMesh)o.dispose();
     });
   }
-  return {rig,dye,colourStroke,undoDye(){dye.undo();pigment.needsUpdate=true},save,restore,dispose,follow:(camera,pointer,dt)=>tracking.follow(mesh,camera,pointer,dt),react(nod,hiss){rig.react(nod,hiss);uniforms.mood.value.set(nod,hiss)},apply,press,hitFur,hitFoam,onSurface,shearPose,reset,select,renderCoat,
+  // Sample visible guide tips, leaving out their thin, almost transparent ends.
+  // Keep the chosen root id in the outfit so it survives view changes, trims
+  // and unloading the mesh. All coordinates below are in bind space.
+  function mountHit(ray){
+    const {origin:o,direction:d}=ray,draw=sculpt.draw;
+    let best=Infinity,id=-1;
+    for(let i=0;i<count;i++){
+      if(!weight[i])continue;
+      const j=i*16;
+      const x=draw[j+12]*.55+draw[j+8]*.45-o.x;
+      const y=draw[j+13]*.55+draw[j+9]*.45-o.y;
+      const z=draw[j+14]*.55+draw[j+10]*.45-o.z;
+      const t=x*d.x+y*d.y+z*d.z;
+      const dist2=x*x+y*y+z*z-t*t;
+      if(t<0||dist2>.0036)continue;
+      const score=t+dist2*118;
+      if(score<best){best=score;id=i}
+    }
+    if(id<0)return;
+    const n=new T.Vector3(),guide=new T.Vector3();
+    const base=new T.Vector3().fromArray(points,id*3);
+    for(let i=0;i<count;i++){
+      if(!weight[i])continue;
+      const r=guide.fromArray(points,i*3).distanceToSquared(base);
+      if(r>.008)continue;
+      guide.fromArray(flow,i*3);
+      if(guide.dot(d)<.18)n.addScaledVector(guide,(1-r/.008)*weight[i]);
+    }
+    // Slightly favour the visible side on the thin outer edge of an ear.
+    n.normalize().addScaledVector(d,-.62).normalize();
+    return {id,n};
+  }
+  function mountPoint(id,base,n){
+    const draw=sculpt.draw,depth=[];
+    if(id!=null){
+      const j=id*16;
+      base.set(draw[j+12]*.55+draw[j+8]*.45,draw[j+13]*.55+draw[j+9]*.45,draw[j+14]*.55+draw[j+10]*.45);
+    }
+    let closest=Infinity,nearest;
+    for(let i=0;i<count;i++){
+      if(!weight[i])continue;
+      const j=i*16;
+      const x=draw[j+12]*.55+draw[j+8]*.45-base.x;
+      const y=draw[j+13]*.55+draw[j+9]*.45-base.y;
+      const z=draw[j+14]*.55+draw[j+10]*.45-base.z;
+      const dist=x*x+y*y+z*z;
+      if(dist<closest){closest=dist;nearest=j}
+      const d=x*n.x+y*n.y+z*n.z;
+      if(dist-d*d<.0036&&Math.abs(d)<(id==null?.37:.076))depth.push(d);
+    }
+    if(depth.length<3&&nearest!=null)return base.fromArray(draw,nearest+8);
+    depth.sort((a,b)=>a-b);
+    // Seat the knot in the dense part of the pile, clear of isolated tips.
+    return base.addScaledVector(n,depth[Math.floor(depth.length*.68)]??0);
+  }
+  function pin(slot,item){
+    if(!slot)return;
+    const clip=uniforms.clips.value[slot-1];
+    if(item)clip.set(item.position.x,item.position.y,item.position.z,item.scale.x);
+    else clip.set(0,0,0,0);
+    uniforms.pinned.value=uniforms.clips.value.some(p=>p.w>0);
+  }
+  return {mountHit,mountPoint,pin,rig,dye,colourStroke,undoDye(){dye.undo();pigment.needsUpdate=true},save,restore,dispose,follow:(camera,pointer,dt)=>tracking.follow(mesh,camera,pointer,dt),react(nod,hiss){rig.react(nod,hiss);uniforms.mood.value.set(nod,hiss)},apply,press,hitFur,hitFoam,onSurface,toolDepth,skinAt:skin.at,shearPose,reset,select,renderCoat,
     canSnip(x,y,r,a,camera){project(camera,3);return sculpt.canSnip(x,y,r,a)},
     prepare:camera=>project(camera,3),endBrush(){activeTool=-1},endTrim(){if(sculpt.endTrim())activeTool=-1},
     grow(x,y,r,seconds){sculpt.grow(x,y,r,seconds);bodyCare.needsUpdate=true},

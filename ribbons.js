@@ -15,8 +15,11 @@ export function ribbons(geometry,points,uv,flow,lead,bend,tuft,values,binding,ar
   const colour=new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage);
   geometry.setAttribute('packedDye',colour);
   const dyedBlocks=new Uint8Array(Math.ceil(n/128));
-  let dyed=false;
+  // A clean coat uses the initial zero buffer for every view. Keep track
+  // of paint on hidden locks too, so it reappears on the next turn.
+  let dyed=false,painted=false,rigView=NaN;
   function recolour(id){
+    painted=true;
     if(slot[id]>=0){dyedBlocks[slot[id]>>7]=1;dyed=true}
   }
   function uploadColour(){
@@ -83,7 +86,6 @@ export function ribbons(geometry,points,uv,flow,lead,bend,tuft,values,binding,ar
     }
     for(let bin=0;bin<128;bin++)for(let id=buckets[bin];id>=0;id=depthNext[id]){
       const j=id*3,at=cursor*18;
-      for(let d=0;d<4;d++)rig.array[cursor*4+d]=binding[id*4+d];
       ids[cursor]=id;slot[id]=cursor++;
       for(let d=0;d<3;d++){
         a[at+d]=points[j+d];a[at+3+d]=flow[j+d];
@@ -93,12 +95,23 @@ export function ribbons(geometry,points,uv,flow,lead,bend,tuft,values,binding,ar
       a[at+14]=tuft[id*2];a[at+15]=tuft[id*2+1];a[at+16]=Math.sqrt(area[id]);a[at+17]=limits[id];
     }
     geometry.instanceCount=cursor;
-    dyedBlocks.fill(1);dyed=true;
-    rig.clearUpdateRanges();rig.addUpdateRange(0,cursor*4);rig.needsUpdate=true;
+    if(painted){dyedBlocks.fill(1);dyed=true}
+    rigView=NaN;
     fixed.clearUpdateRanges();fixed.addUpdateRange(0,cursor*18);fixed.needsUpdate=true;
     all();
   }
-  function upload(draw){
+  function upload(draw,posing=true){
+    // Entry animation turns the entire pet. Only skeletal deformation
+    // reads binding, so defer the reordered palette until a pose needs it.
+    if(posing&&view!==rigView){
+      const length=geometry.instanceCount;
+      for(let i=0;i<length;i++){
+        const j=ids[i]*4;
+        for(let d=0;d<4;d++)rig.array[i*4+d]=binding[j+d];
+      }
+      rig.clearUpdateRanges();rig.addUpdateRange(0,length*4);rig.needsUpdate=true;
+      rigView=view;
+    }
     uploadColour();
     if(!dirty)return;
     const a=pose.array;
@@ -117,5 +130,12 @@ export function ribbons(geometry,points,uv,flow,lead,bend,tuft,values,binding,ar
     }
     dirty=false;blocks.fill(0);pose.needsUpdate=true;
   }
-  return {orient,mark,all,upload,recolour,resetColour(){dyedBlocks.fill(1);dyed=true}};
+  function resetColour(hasPaint){
+    if(hasPaint){painted=dyed=true;dyedBlocks.fill(1)}
+    else if(painted){
+      painted=dyed=false;dyedBlocks.fill(0);
+      colour.array.fill(0);colour.clearUpdateRanges();colour.needsUpdate=true;
+    }
+  }
+  return {orient,mark,all,upload,recolour,resetColour};
 }

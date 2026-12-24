@@ -1,11 +1,12 @@
 import {drape} from './drape.js?v=salon6';
 import {growthSpray} from './growth.js?v=salon6';
-import {petPhysics} from './physics.js?v=salon6';
+import {petPhysics} from './physics.js?v=clay1';
 import * as T from './vendor/three.module.min.js';
 import {
   trimStrandAtSegment
 } from './mesh-2-hair/StrandSculptEngine.js?v=salon';
-import {bladeField,onGuide} from './guides.js?v=salon6';
+import {guideShape} from './coat-guides.js?v=clay1';
+import {bladeField} from './guides.js?v=clay1';
 
 // Mesh2Hair's four control points start just above the permanent short coat.
 // Keep the editable rest pose separate from temporary tooth deflections.
@@ -19,15 +20,15 @@ function workCloud(capacity){
     strandActive:new Uint8Array(capacity).fill(1),
   };
 }
-export function petGroom(mesh,lead,bend,values,weight,clippings,kind,face,normals,mark,limits){
+export function petGroom(mesh,lead,bend,values,weight,clippings,kind,face,normals,mark,limits,prepared){
   const {position}=mesh.geometry.attributes,count=position.count;
-  const full=new Float32Array(count*12),rest=new Float32Array(count*12);
+  const {full,ceilings}=prepared??guideShape(position.array,lead,bend,face);
+  const rest=new Float32Array(count*12);
   const draw=new Float32Array(count*16);
   const v=new T.Vector3(),tip=new T.Vector3(),contactPoint=new T.Vector3();
   // Keep the comb template in native units. Extent scales the guide about
   // its root, while the cut fraction still addresses the surviving interval.
   const extent=new Float32Array(count).fill(1),stops=limits.slice();
-  const ceilings=new Float32Array(count);
   const longLocks=new Uint8Array(count);
   let longCount=0;
   const box=new Float32Array(count*4),field=bladeField(count,values,stops);
@@ -53,14 +54,6 @@ export function petGroom(mesh,lead,bend,values,weight,clippings,kind,face,normal
       draw[dest]=rest[src];draw[dest+1]=rest[src+1];draw[dest+2]=rest[src+2];draw[dest+3]=0;
     }
     mark?.(i);
-  }
-  for(let i=0;i<count;i++){
-    for(let p=0;p<4;p++)onGuide(v,position.array,lead,bend,i*3,p/3).toArray(full,i*12+p*3);
-    // Leave a ragged, soft edge even after a long hold. The unusually
-    // long tail plumes have a separate reach limit in model space.
-    const grain=(i*20157%65521)/65521;
-    const span=v.sub(tip.fromArray(full,i*12)).length();
-    ceilings[i]=Math.min(2.5-.95*face[i],1+.57/Math.max(.001,span))*(1-.056*grain);
   }
   const physics=petPhysics(kind,full,weight,face,normals,workCloud,extent);
   const history=[];
@@ -201,6 +194,26 @@ export function petGroom(mesh,lead,bend,values,weight,clippings,kind,face,normal
     values[id*4+2]=length;
     redraw(id);physics.sever(id,remaining);
   }
+  // First visit to Trim unfolds the uncut stock. Never overwrite a DIY
+  // spray, comb stroke, cut, or undo entry when changing tools again.
+  function stockLength(from,to){
+    // Add the same difference to prior growth records so Undo restores the
+    // longer starting coat, without erasing the player's sprayed length.
+    const resize=(id,size)=>{
+      if(size===from)return to;
+      const b=id*12,drop=full[b+1]-full[b+10];
+      const floor=drop>0?Math.max(1,(full[b+1]-.032)/drop):Infinity;
+      return Math.max(size,Math.min(size+to-from,ceilings[id],floor));
+    };
+    for(let id=0;id<count;id++){
+      if(!weight[id])continue;
+      setExtent(id,resize(id,extent[id]));
+      resample(id,0);
+    }
+    for(const edit of history)if(edit.growing){
+      for(const [id,entry] of edit.edits)entry[1]=resize(id,entry[1]);
+    }
+  }
   let removed,area,stroke,counter=0;
   function shorten(id,target,where){
     const base=id*12,k=id*4+2,prior=values[k];
@@ -307,5 +320,5 @@ export function petGroom(mesh,lead,bend,values,weight,clippings,kind,face,normal
       setExtent(i,size);resample(i,cut);
     }
   }
-  return {save,restore,draw,full,endTrim,get long(){return longCount>0},grow:nozzle.spray,endGrowth,spray:field.touch,canSnip:field.snip,undo,brush,settle,get canUndo(){return !!history.length},reset,project,hitFur,press,shear,animate};
+  return {save,restore,stockLength,fringeDepth:field.fringeDepth,draw,full,endTrim,get long(){return longCount>0},grow:nozzle.spray,endGrowth,spray:field.touch,canSnip:field.snip,undo,brush,settle,get canUndo(){return !!history.length},reset,project,hitFur,press,shear,animate};
 }

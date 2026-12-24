@@ -1,6 +1,11 @@
 // The Chinese source copy is also the lookup key. Only UI text is localized,
 // never pet IDs, tool indices, the editing history or the underlying models.
 const strings={
+  '拖动结饰调整位置 · 拖空白处转身':['リボンをドラッグで移動 · 背景で回転','Drag bows to move · Drag the background to turn'],
+  '大小':['サイズ','Size'],'旋转':['回転','Rotate'],'恢复佩戴位置和大小':['位置・サイズ・角度を戻す','Reset position, size and rotation'],
+  '装饰':['おしゃれ','Style'],'眼镜':['メガネ','Glasses'],'蝴蝶结':['リボン','Bows'],'领结':['蝶ネクタイ','Bow ties'],
+  '佩戴位置':['つける場所','Placement'],'眼睛':['目','Eyes'],'头上':['頭','Head'],'脖子':['首','Neck'],'尾巴':['しっぽ','Tail'],
+  '取下':['外す','Remove'],'上一组':['前へ','Previous styles'],'下一组':['次へ','Next styles'],
   '切换语言':['言語を切り替える','Switch language'],
   '在宠物身上使用工具，拖动空白处旋转或俯看':['ペットに道具を使えます。背景をドラッグして回転・俯瞰できます','Use tools on the pet. Drag the background to rotate or tilt the view.'],
   '选择宠物':['ペットを選ぶ','Choose a pet'],
@@ -16,7 +21,7 @@ const strings={
   '正在准备洗护台…':['準備中…','Setting up…'],'正在接{pet}过来…':['{pet}を呼んでいます…','Bringing {pet} over…'],
   '加载失败，点击头像重试':['読み込めませんでした。アイコンを押して再試行','Couldn’t load. Tap the pet to retry.'],
   '重新造型 · {pet}？':['{pet}のスタイルをリセット？','Reset {pet}’s style?'],
-  '会恢复原来的毛色、毛长和毛流，清空盆里的落毛。':['毛色・長さ・毛並みを元に戻し、バスタブの抜け毛も取り除きます。','This restores the original coat color, length and direction and clears the clippings from the tub.'],
+  '会恢复原来的毛色、毛长和毛流，取下装饰并清空盆里的落毛。':['毛色・長さ・毛並みを元に戻し、アクセサリーを外し、バスタブの抜け毛も取り除きます。','This restores the original coat color, length and direction, removes accessories and clears the clippings from the tub.'],
   '取消':['キャンセル','Cancel'],'确定':['リセット','Reset'],
   '洗护工具':['お手入れ道具','Grooming tools'],
   '泡泡':['泡','Foam'],'冲洗':['流す','Rinse'],'梳毛':['ブラシ','Brush'],
@@ -48,7 +53,7 @@ const strings={
   'Q / E 调倾角 · 留长限制剪深':['Q / E で傾き調整 · 長さで切りすぎ防止','Q / E to tilt · Length sets the cut limit'],
   '按住喷雾，停留越久毛越长':['長押しするほど毛が伸びます','Hold to spray. Stay longer to grow more.'],
   '先染毛尖，剪短后露出底色':['毛先を染めて切ると元の色に戻ります','Dye the tips, then trim to reveal the base color'],
-  '拖动空白处转身或俯看':['背景をドラッグして視点を変えよう','Drag the background to rotate or tilt'],
+  '拖空白处转身 · 双指缩放和移动':['背景で回転・2本指でズームと移動','Drag space to turn · Pinch or pan with two fingers'],
   '拖空白处转身 · 滚轮缩放 · Q / E 调角度':['背景ドラッグで回転 · ホイールでズーム · Q / E で角度調整','Drag to turn · Scroll to zoom · Q / E to tilt']
 };
 const languages=['zh-CN','ja','en'];

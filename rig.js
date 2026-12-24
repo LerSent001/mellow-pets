@@ -1,4 +1,4 @@
-import {photoPets} from './photo-pets.js?v=salon6';
+import {photoPets} from './photo-pets.js?v=clay1';
 import * as T from './vendor/three.module.min.js';
 
 // Skin in pet space, independently of the turntable. Body, guides and

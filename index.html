@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>Mellow Pets</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=salon6"></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=clay1"></head>
 <body>
 <canvas id="game" aria-label="在宠物身上使用工具，拖动空白处旋转或俯看"></canvas>
 <header><aside id="pets" aria-label="选择宠物"></aside>
@@ -22,6 +22,23 @@
 <div id="task" role="status">正在准备洗护台…</div>
 <a id="print" title="保存快照" aria-label="保存刚拍的快照" hidden><img alt="造型快照"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
 <footer>
+<aside id="wardrobe" aria-label="装饰" hidden>
+  <div class="fitting">
+    <div class="kinds"></div>
+    <div class="locations" aria-label="佩戴位置"></div>
+    <button class="take-off"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg></button>
+  </div>
+  <div class="adjust" hidden>
+    <label>大小<input type="range" min="45" max="165" step="5" value="100" name="size" aria-label="大小"><output>100%</output></label>
+    <label>旋转<input type="range" min="-180" max="180" step="1" value="0" name="angle" aria-label="旋转"><output>0°</output></label>
+    <button title="恢复佩戴位置和大小" aria-label="恢复佩戴位置和大小"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2.6 7M4 4v7h7"/></svg></button>
+  </div>
+  <div class="shelf">
+    <button class="prev" aria-label="上一组"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <div class="styles"></div>
+    <button class="next" aria-label="下一组"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+  </div>
+</aside>
 <aside id="blade" aria-label="刀具设置" hidden>
   <div class="profile" aria-hidden="true"><svg viewBox="0 0 144 72">
     <g id="section"><path id="strands" d=""/><path id="edge" d=""/><circle id="toe" r="3.5"/>
@@ -96,6 +113,6 @@ if (location.protocol === 'file:') {
     link.href='models/rigged/cat.glb?v=salon6';
     document.head.append(link);
   }
-  import('./game.js?v=salon6');
+  import('./game.js?v=clay1');
 }
 </script></body></html>

@@ -132,3 +132,16 @@ test('a segmented drag has no seams and overlapping lanes blend at their midpoin
   assert.equal(paired[9],paired[11]);
   assert.ok(paired[10]>.90*paired[9]&&paired[10]<paired[9]);
 });
+
+test('a narrow foreground ridge blocks the middle of an otherwise exposed strand',()=>{
+  const values=new Float32Array(4),field=bladeField(1,values);
+  const depth=x=>x>47&&x<53?4:5;
+  field.begin(120,120,100,depth);
+  for(let i=0;i<4;i++)field.point(0,i,35+10*i,50,.04,5,i*.05);
+  const never=()=>assert.fail('hit hidden hair');
+  assert.equal(field.snip(50,50,6,Math.PI/2,never),0);
+  assert.equal(field.touch(50,50,50,50,2,null,never),0);
+  assert.equal(field.touch(50,50,50,50,2,{serial:1,depth:1},never),0);
+  assert.equal(field.fringeDepth(50,50,2),Infinity);
+  assert.equal(field.fringeDepth(45,50,2),5);
+});

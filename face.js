@@ -1,4 +1,4 @@
-import {photoPets} from './photo-pets.js?v=salon6';
+import {photoPets} from './photo-pets.js?v=clay1';
 function smooth(x,lo,hi){
   const a=Math.min(1,Math.max(0,(x-lo)/(hi-lo)));
   return a*a*(3-2*a);

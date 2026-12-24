@@ -139,7 +139,7 @@ function bin(x,z){
   return ((x*5+8)|0)+binCount*((z*5+8)|0);
 }
 
-export function createClippings(mesh,kind){
+export function createClippings(mesh,kind,rgb){
   const curly=kind==='apricot'?1:0;
   const group=new T.Group();
   const lock=makeLock(curly);
@@ -153,14 +153,9 @@ export function createClippings(mesh,kind){
     m.instanceMatrix.setUsage(T.DynamicDrawUsage);
     group.add(m);
   }
-  const preview=document.createElement('canvas');
   const res=512;
-  preview.width=preview.height=res;
-  const context=preview.getContext('2d');
-  context.drawImage(mesh.material.map.image,0,0,res,res);
-  const rgb=context.getImageData(0,0,res,res).data;
   const baseTint=new T.Color({apricot:0xe4a875,snow:0xfff6e7,cat:0xe0d6d0,shiba:0xe7a565,shaded:0xf6c589,lop:0xf7ebe1}[kind]);
-  const uv=mesh.geometry.attributes.uv.array;
+  const uv=mesh.geometry.attributes.uv.array,roots=mesh.geometry.attributes.position.array;
   const pieces=[],pose=new T.Matrix4();
   const samples=collisionSamples(mesh.geometry.attributes.position.array);
   const bins=Array.from({length:binCount*binCount},()=>[]);
@@ -227,9 +222,17 @@ export function createClippings(mesh,kind){
       tintSum.setRGB(0,0,0);mass=0;
     }
     const coord=4*(clamp(Math.floor(uv[2*index+1]*res),0,res-1)*res+clamp(Math.floor(uv[2*index]*res),0,res-1));
-    tintSum.r+=linear[rgb[coord]]*ratio;
-    tintSum.g+=linear[rgb[coord+1]]*ratio;
-    tintSum.b+=linear[rgb[coord+2]]*ratio;
+    // Sample at the original root, not the bent tip. Keep the cat's baked
+    // tail streak out of loose tufts as well. Player pigment is applied in release().
+    const j=index*3;
+    if(kind==='cat'&&Math.abs(roots[j])<.055&&Math.abs(roots[j+1]-1.44)<.11&&
+      Math.abs(roots[j+2]+.5)<.07&&rgb[coord]<175){
+      tintSum.r+=.516*ratio;tintSum.g+=.42*ratio;tintSum.b+=.358*ratio;
+    }else{
+      tintSum.r+=linear[rgb[coord]]*ratio;
+      tintSum.g+=linear[rgb[coord+1]]*ratio;
+      tintSum.b+=linear[rgb[coord+2]]*ratio;
+    }
     mass+=ratio;
     lastSpot.copy(root);
     // Removed length, not time with the button held, determines the mass.
@@ -291,7 +294,7 @@ export function createClippings(mesh,kind){
   // Hit-test the pile itself in screen space. The rim, floor and the top
   // of a pile can be tens of pixels apart under a shallow camera angle.
   const probe=new T.Vector3();
-  function spray(x,y,prev,camera){
+  function spray(x,y,prev,camera,skinAt){
     const ax=prev?.x??x,ay=prev?.y??y,dx=x-ax,dy=y-ay;
     const radius=Math.max(29,innerHeight*.5*camera.projectionMatrix.elements[5]*.195/camera.position.length());
     let nearest=Infinity,point=null;
@@ -302,6 +305,7 @@ export function createClippings(mesh,kind){
       const t=clamp(((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy||1),0,1);
       const d2=(px-ax-t*dx)**2+(py-ay-t*dy)**2;
       if(d2>radius**2)continue;
+      if(skinAt&&-probe.copy(b.p).applyMatrix4(camera.matrixWorldInverse).z>skinAt(px,py)+.016)continue;
       const near=bins[bin(b.p.x,b.p.z)];
       near.splice(near.indexOf(b),1);
       b.wash=.001;

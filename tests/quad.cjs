@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 
-test('six stationary pets track eyes and retain their embedded rig without autoplay',async()=>{
+test('six pets spin once without deforming on switch, return to rest and track the pointer without idle autoplay',async()=>{
   const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']});
   try{
     const page=await browser.newPage({viewport:{width:960,height:860},hasTouch:true});
@@ -12,14 +12,18 @@ test('six stationary pets track eyes and retain their embedded rig without autop
     page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
     await page.route('**/game.js*',async route=>{
       const response=await route.fetch();
-      const body=(await response.text()).replace('pet=current;',`pet=current;
+      const body=(await response.text()).replace('arrival.tick(ms)','arrival.tick(window.clock??ms)').replace('pet=current;',`pet=current;
         window.poseCheck=()=>{
           const {byName,uniforms}=pet.coat.rig;
           const legs=['Fore_L','Fore_R','Hind_L','Hind_R'];
           const feet=legs.map(id=>Object.keys(byName).filter(k=>k.startsWith(id)).sort().at(-1));
-          const delta=feet.map(k=>uniforms.joints.value[pet.mesh.skeleton.bones.indexOf(byName[k])].elements[14]);
-          return {joints:pet.mesh.skeleton.bones.length,active:uniforms.posing.value,
-            origin:feet.map(k=>byName[k].position.toArray()),delta,
+          const shadow=pet.shadow;
+          const floor=shadow.getWorldPosition(new T.Vector3()).y;
+          return {joints:pet.mesh.skeleton.bones.length,active:uniforms.posing.value,entering:arrival.active,
+            lift:pet.model.position.y,fx:scene.getObjectByName('Arrival')?.visible,
+            origin:feet.map(k=>byName[k].position.toArray()),floor,
+            yaw:pet.model.rotation.y,scale:pet.model.scale.toArray(),
+            tilt:byName.Head.quaternion.toArray(),opacity:shadow.material.opacity,
             eyes:[byName.leftEye,byName.rightEye].map(b=>[b.rotation.y,b.rotation.x]),
             shift:pet.mesh.material.uniforms.pupilShift.value.map(v=>v.toArray()),
             head:byName.Head.rotation.x,source:pet.mesh.userData.gaze.source};
@@ -28,10 +32,36 @@ test('six stationary pets track eyes and retain their embedded rig without autop
     });
     await page.goto(process.argv[2]||'http://127.0.0.1:8769/');
     const read=()=>page.evaluate(()=>window.poseCheck());
-    for(let i=0;i<6;i++){
+    const sample=ms=>page.evaluate(async ms=>{
+      window.clock=ms;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return window.poseCheck();
+    },ms);
+    await page.waitForSelector('#photo:enabled');
+    const initial=await read();
+    assert.ok(!initial.entering&&!initial.fx&&initial.yaw===0);
+    for(const i of [1,2,3,4,5,0]){
+      await sample(0);
       await page.locator('#pets button').nth(i).click();
       await page.waitForSelector('#photo:enabled');
-      const start=await read();
+      await sample(0);
+      const wind=await sample(125),air=await sample(520),land=await sample(1000);
+      for(const frame of [wind,air,land]){
+        assert.ok(frame.entering&&frame.fx&&!frame.active);
+        assert.deepEqual(frame.tilt,[0,0,0,1]);
+        assert.ok(frame.scale.every(x=>x===frame.scale[0]));
+        assert.ok(Math.abs(frame.floor-.022)<1e-6);
+      }
+      assert.ok(wind.scale[0]<.22&&wind.scale[0]>.1);
+      assert.ok(air.scale[0]>.6&&air.scale[0]<.96&&land.scale[0]>1);
+      assert.ok(wind.yaw*air.yaw>0);
+      assert.ok(Math.abs(air.yaw)>2.4&&Math.abs(air.yaw)<3.8&&air.lift>.14);
+      assert.ok(air.yaw*land.yaw>0&&Math.abs(land.yaw)>6.2&&Math.abs(land.yaw)<6.5);
+      assert.ok(air.opacity<land.opacity*.35);
+      const start=await sample(1400);
+      assert.ok(!start.entering&&!start.fx&&start.lift===0&&start.yaw===0);
+      assert.equal(start.opacity,initial.opacity);
+      assert.deepEqual(start.scale,[1,1,1]);
       assert.match(start.source,/Charakuru 2/);
       assert.ok(start.joints>=19&&!start.active);
       await page.mouse.move(130,165);

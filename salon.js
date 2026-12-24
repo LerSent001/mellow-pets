@@ -95,13 +95,19 @@ function builders(group,materials){
     const path=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p)),loops);
     add(new T.TubeGeometry(path,Math.max(10,pts.length*4),r,10,loops),c,0,0,0);
   }
-  function turn(c,x,y,z,profile,segments=40,rise=false){
+  function turn(c,x,y,z,profile,segments=40,rise=false,flutes=0){
     const g=new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),segments);
     if(rise){
       // Lift just the rear of the rolled rim, leaving the paws visible.
       const a=g.attributes.position;
       for(let i=0;i<a.count;i++){
         const h=a.getY(i),t=(1-a.getZ(i)/1.24)*.5;
+        if(flutes){
+          const r=Math.hypot(a.getX(i),a.getZ(i));
+          const wave=.5-.5*Math.cos(2*pi*flutes*Math.floor(i/profile.length)/segments);
+          const swell=.016*wave*T.MathUtils.smoothstep(r,1.09,1.23)*(1-T.MathUtils.smoothstep(h,-.032,.021));
+          if(r>0){a.setX(i,a.getX(i)*(1+swell/r));a.setZ(i,a.getZ(i)*(1+swell/r))}
+        }
         a.setY(i,h+.19*t*t*T.MathUtils.smoothstep(h,-.14,.035)*T.MathUtils.smoothstep(Math.hypot(a.getX(i),a.getZ(i)),1.102,1.15));
       }
       g.computeVertexNormals();
@@ -205,15 +211,14 @@ function builders(group,materials){
 
 function vanity(b,floor){
   const {use,block,orb,cyl,turn,pipe,paw,pump,towels}=b;
-  use('stone');block(0xe8cba9,0,floor-.106,2.6,32,.212,8.8,.08);
+  use('stone');block(0xecd9be,0,floor-.106,2.6,32,.212,8.8,.08);
   use('brass');
   turn(gold,0,0,0,[[.95,floor],[1.078,floor],[1.107,-.244],[1.108,-.223],[1.082,-.21],[1.081,-.186],[.95,-.185]],112);
   use('glaze');
-  turn(0x369797,0,0,0,[[0,-.205],[1.047,-.205],[1.092,-.20],[1.143,-.184],[1.19,-.151],[1.225,-.10],[1.244,-.032],[1.254,.021],[1.252,.043],[1.152,.04]],128,true);
+  turn(0x61b6a9,0,0,0,[[0,-.205],[1.047,-.205],[1.092,-.20],[1.143,-.184],[1.19,-.151],[1.225,-.10],[1.244,-.032],[1.254,.021],[1.252,.043],[1.152,.04]],432,true,72);
   turn(0xf0e3cd,0,0,0,[[1.245,.005],[1.273,.014],[1.288,.035],[1.286,.058],[1.262,.081],[1.226,.09],[1.183,.084],[1.154,.067],[1.141,.042],[1.129,.003],[1.107,-.024],[1.066,-.029],[.32,.003],[.11,.012],[0,.012]],128,true);
   use('brass');
   turn(gold,0,0,0,[[1.28,.029],[1.292,.033],[1.292,.044],[1.283,.051]],128,true);
-  turn(gold,0,0,0,[[1.236,-.071],[1.249,-.071],[1.251,-.058],[1.24,-.055]],128,true);
   // Enamel maker's badge and beaded trim.
   orb(gold,0,-.059,1.26,.173,.124,.037);
   use('glaze');orb(ivory,0,-.059,1.277,.156,.108,.03);
@@ -261,8 +266,8 @@ function vanity(b,floor){
 function interior(b){
   const {use,block,orb,cyl,turn,pipe,paw,pump,towels}=b;
   use('matte');
-  block(0xfbcfae,5.56,3,-3.69,12,7,.16);
-  block(0xfbcfae,-9,3,-3.69,6,7,.16);
+  block(0xffdec3,5.56,3,-3.69,12,7,.16);
+  block(0xffdec3,-9,3,-3.69,6,7,.16);
   block(cream,0,-.42,-3.65,24,1.66,.15);
   block(cream,0,5.38,-3.65,24,2,.15);
   // Deep timber reveal, French casements and painted sill.
@@ -285,9 +290,10 @@ function interior(b){
     orb(c,x,3.39,-3.09,.131,.142,.043);
   }
   use('glaze');
+  block(0xf2e5cf,5.73,.78,-3.573,12.19,1.55,.06,0);
   for(let k=0;k<3;k++)for(let i=0;i<48;i++){
-    const c=[0x87bcb2,0x77b5ae,0x9acbb8,0x82beb7,0x8cc6b9][(i*7+k*i+2*k)%5];
-    block(c,-.225+i*.254,k*.511+.28,-3.53,.247,.505,.092,.018);
+    const c=[0x87b7ab,0x65a99e,0xa4ceba,0x79b5ac,0x94c6b8][(i*7+k*i+2*k)%5];
+    block(c,-.225+i*.254,k*.511+.28,-3.53,.242,.499,.092,.026);
   }
   block(0x53978d,5.66,1.595,-3.49,12,.096,.18);
   use('oak');block(0xe2a364,0,.0,-2.89,28,.17,1.28,.056);
@@ -371,15 +377,17 @@ function seaside(){
     box('#fffae8aa',-80,8,158,3);g.restore();
   }
   for(const [x,y,w,c] of [[115,469,179,'#f3a077'],[918,514,132,'#f9c37a'],[1070,432,194,'#f89c83'],[266,532,164,'#e98966'],[475,606,142,'#eb966d'],[752,585,208,'#69a6b4']]){
-    box('#fff0cf',x,y,w,230);box('#cf9f85',x+.73*w,y,.27*w,230);
+    box(grad(y,190,'#c99579','#ffe3b5','#ffefd9'),x,y,w,230);box('#cf9f85',x+.73*w,y,.27*w,230);
     box('#ffdaa2',x+w*.16,y-65,w*.106,52);
     path(c,`M${x-15} ${y}l${w*.23} -55h${w*.68}l${w*.16+30} 55Z`);
+    for(let j=1;j<7;j++)box('#92382830',x-15+j*6,y-j*8,w+30-j*10,3);
     box('#bf775e',x-12,y,w+24,6);
     for(let k=0;k<6;k++){
       const X=x+.08*w+(k%3)*.217*w,Y=y+22+Math.floor(k/3)*64;
       box('#7e9ca9',X,Y,.122*w,36);box('#fffaf0',X-5,Y+36,.122*w+10,6);
     }
   }
+  box(grad(240,480,'#fff9e400','#fff2d944','#ffc7959a'),0,240,1280,480);
   const texture=new T.CanvasTexture(canvas);
   texture.colorSpace=T.SRGBColorSpace;
   return texture;

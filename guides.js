@@ -1,6 +1,8 @@
 // CPU picking and the GPU ribbons evaluate the same curved guides.
 // Parametrise the full strand, preserving the root when shortening a tip.
 export const stub=0;
+// Numerical allowance at triangle edges, in the same units as the model.
+const tolerance=.012;
 export function onGuide(out,pos,lead,bend,j,u){
   const t=stub+(1-stub)*u;
   return out.set(pos[j]+t*(lead[j]+bend[j]*t),
@@ -55,7 +57,7 @@ export function bladeField(count,values,limits){
           const f=(open+hidden)*.5;
           const z=sz[k-1]+f*(depth-sz[k-1]);
           const t=f*depth/z;
-          if(z<=readDepth(sx[k-1]+(x-sx[k-1])*t,sy[k-1]+(y-sy[k-1])*t)+.044)open=f;
+          if(z<=readDepth(sx[k-1]+(x-sx[k-1])*t,sy[k-1]+(y-sy[k-1])*t)+tolerance)open=f;
           else hidden=f;
         }
       }else open=lowest[k-1]/(lowest[k-1]-clearance);
@@ -84,6 +86,24 @@ export function bladeField(count,values,limits){
     }
     return n;
   }
+  // Pick exposed tips at the silhouette, without falling back to a plane
+  // behind the animal. Use surviving intervals, even during a live trim.
+  function fringeDepth(x,y,r){
+    const n=nearby(x,y,x,y,r+maxSpan,false);
+    let front=Infinity;
+    for(let j=0;j<n;j++){
+      const k=candidates[j]*4,end=3*(1-values[k+2]);
+      for(let p=0;p<end&&p<3;p++){
+        const b=k+p,dx=sx[b+1]-sx[b],dy=sy[b+1]-sy[b];
+        const t=Math.max(0,Math.min(1,end-p,((x-sx[b])*dx+(y-sy[b])*dy)/(dx*dx+dy*dy||1)));
+        const u=sx[b]+dx*t,v=sy[b]+dy*t;
+        if((u-x)**2+(v-y)**2>r*r)continue;
+        const z=sz[b]+(sz[b+1]-sz[b])*t;
+        if(z<front&&z<=readDepth(u,v)+tolerance)front=z;
+      }
+    }
+    return front;
+  }
   // Each closure is a finite line viewed edge-on. Intersect the surviving
   // polyline, reconstructing the 3D parameter from perspective depths.
   // A second pass keeps the front-most locks along each section of blade.
@@ -93,6 +113,7 @@ export function bladeField(count,values,limits){
     const ux=Math.cos(angle),uy=Math.sin(angle);
     const n=nearby(x,y,x,y,r+maxSpan,true);
     front.fill(Infinity);
+    const center=readDepth(x,y);
     let hits=0;
     for(let j=0;j<n;j++){
       const id=candidates[j],k=id*4,end=3*(1-values[k+2]);
@@ -110,7 +131,7 @@ export function bladeField(count,values,limits){
         const at=p+f;
         if(at<.025||at>end-.004)continue;
         const d=sz[b]+f*(sz[b+1]-sz[b]);
-        if(d>=closest||d>readDepth(x+ux*u,y+uy*u)+.044)continue;
+        if(d>=closest||d>readDepth(x+ux*u,y+uy*u)+tolerance||d>center+.16+Math.abs(u)/scale)continue;
         const bin=Math.min(31,Math.max(0,Math.floor(16*(1+u/r))));
         front[bin]=Math.min(front[bin],d);
         closest=d;sliceAt[id]=at;sliceDepth[id]=d;sliceBin[id]=bin;
@@ -201,14 +222,16 @@ export function bladeField(count,values,limits){
           // A tooth can be over open air while the middle of the
           // clipper is on the near ear. Resolve contact at this tooth.
           // Keep the separate depth gate of the long tail plume.
+          // Two visible knots can straddle a hidden section. Test the
+          // actual contact, not just the ends, against the near triangles.
+          const projection=f*sz[b+1]/z;
+          const local=readDepth(ax+x+vx*projection,ay+y+vy*projection);
+          if(z>local+tolerance)continue;
           let behind=z-surface[at];
-          if(behind>.038){
-            const t=f*sz[b+1]/z;
-            const px=sx[b]+vx*t,py=sy[b]+vy*t;
-            const local=readDepth(px,py);
-            if(z>local+.044)continue;
+          if(behind>.038&&!Number.isFinite(local)){
+            // Exposed ends beyond the silhouette can be cut up to its edge.
             const center=readDepth(ax+ux*Math.max(0,Math.min(a,span)),ay+uy*Math.max(0,Math.min(a,span)));
-            if(surface[at]>=center-.015)behind=z-local;
+            if(surface[at]>=center-.015)behind=0;
           }
           if(behind>behindLimit)continue;
           const lift=Math.max(0,behind-.038)/gate;
@@ -321,6 +344,7 @@ export function bladeField(count,values,limits){
           let q=(ex*ex+ey*ey)*ir;
           if(q>=1)continue;
           const z=sz[b]+(sz[b+1]-sz[b])*f;
+          if(readDepth&&z>readDepth(ax+x+f*vx,ay+y+f*vy)+tolerance)continue;
           const surfaceZ=surface[Math.round(t*steps)];
           if(Number.isFinite(surfaceZ)){
             const behind=z-surfaceZ;
@@ -341,5 +365,5 @@ export function bladeField(count,values,limits){
     }
     return changed;
   }
-  return {begin,point,touch,snip,reset(){tags.fill(0);arc.fill(0)}};
+  return {begin,point,touch,snip,fringeDepth,reset(){tags.fill(0);arc.fill(0)}};
 }
