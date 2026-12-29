@@ -24,6 +24,6 @@
 - [Three.js](vendor/THREE-LICENSE.txt) 及 GLTFLoader
 - [mesh-2-hair](https://github.com/vibegameengine/mesh-2-hair) 的毛发模拟与修剪模块，见 [MIT 许可](mesh-2-hair/LICENSE)
 - [Humanoit 许可](vendor/Humanoit-LICENSE.txt)
-- 宠物模型基于 Tripo 生成的资源，已绑定骨骼
+- [六只宠物的模型与生成记录](models/README.md)包含 Tripo H3.5 四视图建模说明、游戏用 GLB 和四足骨架来源。
 - [海滨美容院](models/seaside/README.md)按用户提供的参考图在 Blender 中建模。游戏加载精简网格和投影贴图，前景洗护台、浴盆和用品继续使用 Three.js 实时绘制。
 - [音效来源](sound/SOURCES.md)
