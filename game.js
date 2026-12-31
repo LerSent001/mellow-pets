@@ -11,7 +11,7 @@ import {colourPanel,sprayIcon} from './palette.js?v=clay1';
 import {studio} from './studio.js?v=comb1';
 
 import {instruments} from './instruments.js?v=comb1';
-import {careAudio,salonMusic,preloadVoices,bladeAudio,feedback,silenceFeedback,toolPop} from './voices.js?v=clay1';
+import {careAudio,salonMusic,preloadVoices,bladeAudio,feedback,silenceFeedback,toolPop} from './voices.js?v=cleared1';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.min.js';
 import {createWater} from './water.js?v=orbit1';
@@ -604,7 +604,7 @@ let lastGreeting=-Infinity;
 function greetPet(){
   lastGreeting=performance.now();
   const id=pets[selected][0];
-  if(id!=='lop')cue(id==='cat'||id==='shaded'?'laowu':'woof');
+  if(id!=='lop')cue(id==='cat'||id==='shaded'?'cat-greeting':'woof');
 }
 function tickSlider(input){
   cue('pop',(input.valueAsNumber-input.min)/(input.max-input.min));

@@ -75,7 +75,7 @@ if __name__ == '__main__':
                   'url(data:image/webp;base64,' + encoded(root / 'art/accessories.webp') + ')')
     html = re.sub(r'<link rel="stylesheet" href="style\.css[^"]*">', lambda _: '<style>'+css+'</style>', html)
     assets = {p.relative_to(root).as_posix(): encoded(p)
-              for pattern in ('models/rigged/*.glb', 'art/*.jpg', *bay_images, 'models/seaside/orbit.glb', 'sound/clipper.wav', 'sound/snip.wav', 'sound/laowu.wav', 'sound/woof.wav', 'sound/pop.wav', 'sound/purr.wav', 'sound/puppy.wav', 'sound/afternoon.mp3')
+              for pattern in ('models/rigged/*.glb', 'art/*.jpg', *bay_images, 'models/seaside/orbit.glb', 'sound/clipper.wav', 'sound/snip.wav', 'sound/cat-greeting.wav', 'sound/woof.wav', 'sound/pop.wav', 'sound/purr.wav', 'sound/puppy.wav', 'sound/afternoon.mp3')
               for p in sorted(root.glob(pattern)) if p.name != 'room.glb'}
     licenses = '\n'.join((root / file).read_text() for file in
                          ('vendor/THREE-LICENSE.txt', 'vendor/Humanoit-LICENSE.txt', 'mesh-2-hair/LICENSE', 'sound/SOURCES.md'))
@@ -97,7 +97,7 @@ if __name__ == '__main__':
     html, n = re.subn(r'(?s)<script id="game-entry">.*?</script>',
                      lambda _: '<!--\n' + licenses + '\n-->\n' + loader, html)
     pets = set(re.findall(r"\['([a-z]+)','[^']+','[^']+'\]", (root / 'pets.js').read_text()))
-    expected = {*bay_images, 'models/seaside/orbit.glb', 'sound/clipper.wav', 'sound/snip.wav', 'sound/laowu.wav', 'sound/woof.wav', 'sound/pop.wav', 'sound/purr.wav', 'sound/puppy.wav', 'sound/afternoon.mp3'}
+    expected = {*bay_images, 'models/seaside/orbit.glb', 'sound/clipper.wav', 'sound/snip.wav', 'sound/cat-greeting.wav', 'sound/woof.wav', 'sound/pop.wav', 'sound/purr.wav', 'sound/puppy.wav', 'sound/afternoon.mp3'}
     for pet in pets:
         expected.update((f'models/rigged/{pet}.glb', f'art/{pet}.jpg'))
     if n != 1 or not pets or set(assets) != expected or 'href="style.css' in html:

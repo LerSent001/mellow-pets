@@ -7,7 +7,7 @@ export function preloadVoices(){
   if(!Decoder)return Promise.resolve();
   let decoder;
   try{decoder=new Decoder(1,1,32000)}catch{return Promise.resolve()}
-  pending=Promise.all(['snip','clipper','laowu','woof','pop','purr','puppy'].map(async name=>{
+  pending=Promise.all(['snip','clipper','cat-greeting','woof','pop','purr','puppy'].map(async name=>{
     try{
       const response=await fetch(new URL('./sound/'+name+'.wav?v=voice2',import.meta.url));
       if(!response.ok)return;
